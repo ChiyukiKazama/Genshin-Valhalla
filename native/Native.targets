@@ -1,0 +1,18 @@
+<Project>
+  <PropertyGroup>
+    <NativeRoot>$(MSBuildThisFileDirectory)</NativeRoot>
+    <OutRoot>$(NativeRoot)..\artifacts</OutRoot>
+    <VSWhere>$(MSBuildProgramFiles32)\Microsoft Visual Studio\Installer\vswhere.exe</VSWhere>
+  </PropertyGroup>
+  <ItemGroup>
+    <NativeProject Include="Launcher;MainPlugin" />
+  </ItemGroup>
+  <Target Name="BuildNative" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Exec Condition="'$(CppMSBuild)' == ''" ConsoleToMSBuild="true"
+          Command="&quot;$(VSWhere)&quot; -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -find MSBuild\Current\Bin\MSBuild.exe">
+      <Output TaskParameter="ConsoleOutput" PropertyName="CppMSBuild"/>
+    </Exec>
+    <Error Condition="!Exists('$(CppMSBuild)')" Text="Install Visual Studio C++ x64 tools (v145) or specify CppMSBuild."/>
+    <Exec Command="&quot;$(CppMSBuild)&quot; &quot;$(NativeRoot)%(NativeProject.Identity)\%(NativeProject.Identity).vcxproj&quot; /m /nologo /v:minimal /p:Platform=x64 /p:Configuration=Release &quot;/p:OutDir=$(OutRoot)\native\\&quot; &quot;/p:IntDir=$(OutRoot)\obj\%(NativeProject.Identity)\\&quot;" />
+  </Target>
+</Project>

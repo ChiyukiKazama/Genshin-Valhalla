@@ -1,0 +1,45 @@
+name: 构建并发布安装包
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: github.ref_type == 'branch'
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 30
+    concurrency:
+      group: release-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 8.0.x
+      - name: 构建启动器、主插件和安装包
+        id: build
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF -ceq 'refs/heads/master') {
+            ./Build-Installer.ps1
+          } else {
+            ./Build-Installer.ps1 -PreviewCommit $env:GITHUB_SHA
+          }
+      - name: 发布到 GitHub Releases
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.build.outputs.tag }}
+          INSTALLER: ${{ steps.build.outputs.installer }}
+        run: |
+          [string[]]$options = if ($env:GITHUB_REF -ceq 'refs/heads/master') {
+            @('--latest')
+          } else {
+            @('--prerelease', '--latest=false')
+          }
+          gh release create $env:TAG $env:INSTALLER --target $env:GITHUB_SHA --title "原神英灵殿 $env:TAG" --generate-notes @options

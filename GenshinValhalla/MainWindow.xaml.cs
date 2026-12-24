@@ -1,0 +1,333 @@
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.UI.Xaml.Data;
+using Microsoft.UI.Windowing;
+using Microsoft.Windows.Storage.Pickers;
+using H.NotifyIcon.Core;
+using Windows.Graphics;
+
+namespace GenshinValhalla;
+
+public sealed partial class MainWindow : Window
+{
+    private readonly LocalProfile profile;
+    private readonly HomeViewModel home = new();
+    private readonly Lazy<Maintenance> maintenance = new(() => new Maintenance());
+    private readonly StartupTasks startup = new();
+    private readonly Lazy<CommunityClient> accountClient = new(() => new CommunityClient { Verify = MiyousheVerificationWindow.ShowAsync });
+    private CommunityClient Community => accountClient.Value;
+    private readonly SemaphoreSlim dialogs = new(1);
+    private Session? session;
+    private bool signing, refreshing, starting, closing, initialized;
+    private int page;
+    private CancellationTokenSource? operation, startupVersionCheck;
+    private readonly List<string> messages = [];
+    private string installLanguage = "zh-cn";
+    private GameServerScheme selected = GameServerScheme.ChineseOfficialOfficial;
+    private bool badSettings;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(nint hwnd);
+
+    private void RestoreWindow()
+    {
+        var scale=Math.Max(1,GetDpiForWindow(WindowNative.GetWindowHandle(this))/96d);
+        var area=DisplayArea.GetFromWindowId(AppWindow.Id,DisplayAreaFallback.Primary).WorkArea;
+        var bounds=LocalProfile.WindowSize(profile.Width,profile.Height,scale,area.Width,area.Height);
+        AppWindow.MoveAndResize(new RectInt32(area.X+(area.Width-bounds.Width)/2,area.Y+(area.Height-bounds.Height)/2,
+            bounds.Width,bounds.Height));
+    }
+
+    internal static void SetWindowIcon(Window window) =>
+        window.AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory,"Assets","AppIcon.ico"));
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        SetWindowIcon(this);
+        try { profile = LocalProfile.Load(); }
+        catch (Exception ex) { profile = new(); badSettings = true; Status.Text = $"设置无法读取，已暂停保存 · {ex.Message}"; }
+        GameExeManager.CustomPath = profile.GamePath;
+        LocalText.SetLanguage(profile.Language);
+        RestoreWindow();
+        Tray.LeftClickCommand = new RelayCommand(ShowMain);
+        Tray.RightClickCommand = new RelayCommand(ShowMain);
+        Cancel.Click += (_,_) => operation?.Cancel();
+        ConfigureShell();
+        ConfigureHome();
+        ConfigurePluginCommands();
+        AppWindow.Closing += (_, e) =>
+        {
+            if (closing) return;
+            if (operation != null || profile.MinimizeToTray || starting)
+            {
+                e.Cancel = true;
+                AppWindow.Hide();
+            }
+        };
+        Closed += (_,_) =>
+        {
+            startupVersionCheck?.Cancel();
+            if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Restored })
+            {
+                profile.Width = AppWindow.Size.Width;
+                profile.Height = AppWindow.Size.Height;
+            }
+            CheckpointGames();
+            Save();
+            noteWindow?.Close();
+            calendarWindow?.Close();
+            configWatcher?.Dispose();
+            fpsKeys?.Dispose();
+            Tray.Dispose();
+            mcp?.Dispose();
+            StopWallpaper();
+        };
+        Root.Loaded += async (_,_) =>
+        {
+            if (initialized) return;
+            initialized = true;
+            try { LoadAccounts(); }
+            catch { Status.Text = "无法读取本机米游社会话，请重新登录"; }
+            LoadCachedNote();
+            Render();
+            await Guard(() => { ApplyLook(); ApplyMcp(); });
+            if (profile.GamePath.Length == 0)
+            {
+                profile.GamePath = await GamePathFinder.FindGamePathAsync() ?? "";
+                GameExeManager.CustomPath = profile.GamePath;
+                if (profile.GamePath.Length != 0 && page is 0 or 1) Render();
+            }
+            _ = GuardAsync(() => home.RefreshAsync(profile));
+            await Guard(ResumeGames);
+            await Guard(ApplyPriority);
+            await Guard(ConfigureFps);
+            _ = startup.RunAsync(profile, session != null, SignAsync, RefreshNoteAsync);
+            HandleCommand(Environment.GetCommandLineArgs().Skip(1));
+            // Maintenance commands already query the same endpoint.
+            if (operation == null) _ = CheckGameVersionOnStartupAsync();
+        };
+    }
+
+    public void ShowMain()
+    {
+        AppWindow.Show();
+        if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } p) p.Restore();
+        Activate();
+    }
+
+    internal void HandleCommand(IEnumerable<string> arguments)
+    {
+        foreach (string command in arguments)
+        {
+            switch (command.Trim('"'))
+            {
+                case "--launch": _ = GuardAsync(() => Launch(false)); return;
+                case "--plugins": _ = GuardAsync(() => Launch(true)); return;
+                case "--predownload": _ = GuardAsync(() => Maintain(Operation.Predownload)); return;
+                case "--game-update": _ = GuardAsync(() => Maintain(Operation.Update)); return;
+            }
+        }
+    }
+
+    private void Save()
+    {
+        try { if (!badSettings) profile.Save(); }
+        catch (Exception ex) { Status.Text = "设置保存失败 · " + ex.Message; }
+    }
+
+    private void Render()
+    {
+        try
+        {
+            configWatcher?.Dispose();
+            configWatcher=null;
+            sidebarChoice=null;
+            accountStats=null;
+            settingAnchors.Clear();
+            PluginCommands.Visibility=Show(page==2);
+            Toolbar.Children.Clear();
+            HomeInfo.Children.Clear();
+            Body.Children.Clear();
+            Tabs.Children.Clear();
+            Scene.Visibility=page==0 ? Visibility.Visible : Visibility.Collapsed;
+            Workspace.Visibility=page==0 ? Visibility.Collapsed : Visibility.Visible;
+            MainNav.SelectedItem=navigation[page];
+            UpdateAccountFooter();
+            PageHead.Visibility=Show(page is not (0 or 4 or 5 or 6) && !(page==1 && sections[1]==0) && !(page==3 && sections[3]==0));
+            SettingsNavigationView.Visibility=Show(page==4);
+            ContentHost.Margin=page switch
+            {
+                4=>new Thickness(32,20,26,0), 2=>new Thickness(24,24,18,24), 1=>new Thickness(32,22,26,12), 3=>new Thickness(40,34,34,24),
+                6=>new Thickness(24,12,18,24), 7=>new Thickness(36,24,30,0),
+                _=>new Thickness(32,24,26,24)
+            };
+            // Keep the title and body in one centered column, including the scrollbar gutter.
+            const double gutter=6;
+            ContentHost.MaxWidth=page switch
+            {
+                3 when sections[3]==0 => 1120+gutter,
+                4 => 980+gutter,
+                7 or 8 => 1000+gutter,
+                _ => double.PositiveInfinity
+            };
+            PageHead.Margin=new Thickness(0,0,gutter,page==7 ? 36 : 16);
+            Body.Spacing=page switch { 4 or 6 or 7=>24, 1 or 3=>18, _=>16 };
+            Body.Margin=new Thickness(0,0,gutter,page switch { 4=>40,7=>48,_=>8 });
+            Scroll.IsTabStop=page==4;
+            UpdateChrome();
+            Scroll.ChangeView(null,0,null,true);
+            Heading.Text = LocalText.Label(PageTitles[page]);
+            switch (page)
+            {
+                case 0: HomePage(); break;
+                case 1: GamePage(); break;
+                case 2: PluginsPage(); break;
+                case 3: ToolsPage(); break;
+                case 4: SettingsPage(); break;
+                case 5: ConfigPage(); break;
+                case 6: AccountsPage(); break;
+                case 7: OtherPage(); break;
+                case 8: HelpPage(); break;
+            }
+        }
+        catch (Exception ex) { Status.Text = ex.Message; }
+    }
+
+    private Task Guard(Action callback) => GuardAsync(() => { callback(); return Task.CompletedTask; });
+    private async Task GuardAsync(Func<Task> callback)
+    {
+        try { await callback(); }
+        catch (OperationCanceledException) { Status.Text = "已取消"; }
+        catch (Exception ex) { Status.Text = ex.Message; }
+    }
+
+    private static TextBlock Text(string text, int size = 14) =>
+        new() { Text = text, FontFamily=(FontFamily)Application.Current.Resources["AppGlobalFont"], FontSize = size, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+
+    private TextBlock Bound(string property)
+    {
+        var text = Text("");
+        text.SetBinding(TextBlock.TextProperty, new Binding { Source = home, Path = new PropertyPath(property), Mode = BindingMode.OneWay });
+        return text;
+    }
+
+    private void Card(string title, params UIElement[] items)
+    {
+        bool section = page is 4 or 7;
+        var stack = Stack(section ? 0 : 16);
+        var card=Glass(stack,24);
+        if (section && title.Length>0)
+        {
+            var heading=new TextBlock { Text=LocalText.Label(title),Style=StyleFor("SectionHeaderStyle") };
+            var block=Stack(0,heading,card);
+            if (page==4) settingAnchors[title]=block;
+            Body.Children.Add(block);
+        }
+        else
+        {
+            if (title.Length>0)
+            {
+                var heading=Text(LocalText.Label(title),16);
+                heading.FontWeight=Microsoft.UI.Text.FontWeights.SemiBold;
+                stack.Children.Add(Line(10,Icon(SectionIcon(title),18),heading));
+            }
+            Body.Children.Add(card);
+        }
+        foreach (var item in items)
+        {
+            if (section && stack.Children.Count>0)
+                stack.Children.Add(new Microsoft.UI.Xaml.Shapes.Rectangle { Style=StyleFor("RowDividerStyle") });
+            stack.Children.Add(item);
+        }
+    }
+
+    private Button ButtonFor(string label, Func<Task> action, bool accent = false)
+    {
+        var b = new Button { Content = LocalText.Label(label) };
+        if (accent) b.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
+        b.Click += async (_,_) =>
+        {
+            b.IsEnabled = false;
+            try { await GuardAsync(action); }
+            finally { b.IsEnabled = true; }
+        };
+        return b;
+    }
+
+    private Button Click(string label, Action action) => ButtonFor(label, () => Guard(action));
+
+    private ComboBox Choice(string title, string[] choices, int value, Action<int> changed)
+    {
+        var control = new ComboBox { Header = title.Length == 0 ? null : LocalText.Label(title), ItemsSource = choices.Select(LocalText.Label).ToArray(), SelectedIndex = Math.Clamp(value, 0, choices.Length - 1), MinWidth = 135 };
+        control.SelectionChanged += async (_,_) =>
+        {
+            if (control.SelectedIndex >= 0) await Guard(() => { changed(control.SelectedIndex); Save(); });
+        };
+        return control;
+    }
+
+    private TextBox Field(string title, string text, Action<string>? update = null, double width = 0)
+    {
+        var box = new TextBox { Header = title.Length == 0 ? null : LocalText.Label(title), Text = text, MinWidth = 120 };
+        if (width > 0) box.Width = width;
+        if (update != null) box.LostFocus += async (_,_) => await Guard(() => { update(box.Text.Trim()); Save(); });
+        return box;
+    }
+
+    private async Task<bool> Dialog(string title, object content, string accept = "确认")
+    {
+        await dialogs.WaitAsync();
+        try
+        {
+            ShowMain();
+            var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, Title = LocalText.Label(title), Content = content,
+                PrimaryButtonText = LocalText.Label(accept), CloseButtonText = LocalText.Label("取消"), RequestedTheme = Root.RequestedTheme };
+            try { return await dialog.ShowAsync() == ContentDialogResult.Primary; }
+            finally { dialog.Content=null; }
+        }
+        finally { dialogs.Release(); }
+    }
+
+    private Task<bool> Confirm(string message) => Confirm(message,"请确认","确认");
+
+    private Task<bool> Confirm(string message,string title,string accept)
+    {
+        var source = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (!DispatcherQueue.TryEnqueue(async () =>
+        {
+            try { source.SetResult(await Dialog(title,Text(message),accept)); }
+            catch (Exception e) { source.SetException(e); }
+        })) source.SetCanceled();
+        return source.Task;
+    }
+
+    private async Task<string?> Pick(params string[] extensions)
+    {
+        var picker = new FileOpenPicker(AppWindow.Id);
+        foreach (var ext in extensions) picker.FileTypeFilter.Add(ext);
+        return (await picker.PickSingleFileAsync())?.Path;
+    }
+
+    private async Task<string?> Folder() =>
+        (await new FolderPicker(AppWindow.Id).PickSingleFolderAsync())?.Path;
+
+    private async Task<string?> SaveFile(string name,string ext)
+    {
+        var picker = new FileSavePicker(AppWindow.Id) { SuggestedFileName=name, DefaultFileExtension=ext };
+        picker.FileTypeChoices.Add(name,new List<string> { ext });
+        return (await picker.PickSaveFileAsync())?.Path;
+    }
+
+    private static void OpenFolder(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true });
+    }
+
+    private void Notify(string message)
+    {
+        Status.Text = message;
+        if (profile.Notifications && !AppWindow.IsVisible)
+            Tray.ShowNotification("原神英灵殿",message,NotificationIcon.Info);
+    }
+}

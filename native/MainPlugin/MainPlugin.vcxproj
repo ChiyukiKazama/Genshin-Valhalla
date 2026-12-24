@@ -1,0 +1,221 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+    <Import Project="../../Version.props" />
+    <ItemGroup Label="ProjectConfigurations">
+        <ProjectConfiguration Include="Debug|Win32">
+            <Configuration>Debug</Configuration>
+            <Platform>Win32</Platform>
+        </ProjectConfiguration>
+        <ProjectConfiguration Include="Release|Win32">
+            <Configuration>Release</Configuration>
+            <Platform>Win32</Platform>
+        </ProjectConfiguration>
+        <ProjectConfiguration Include="Debug|x64">
+            <Configuration>Debug</Configuration>
+            <Platform>x64</Platform>
+        </ProjectConfiguration>
+        <ProjectConfiguration Include="Release|x64">
+            <Configuration>Release</Configuration>
+            <Platform>x64</Platform>
+        </ProjectConfiguration>
+    </ItemGroup>
+    <PropertyGroup Label="Globals">
+        <VCProjectVersion>18.0</VCProjectVersion>
+        <Keyword>Win32Proj</Keyword>
+        <ProjectGuid>{a307ace7-c608-43d7-b072-9a4c42723655}</ProjectGuid>
+        <RootNamespace>MainPlugin</RootNamespace>
+        <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+    </PropertyGroup>
+    <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props"/>
+    <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
+        <ConfigurationType>DynamicLibrary</ConfigurationType>
+        <UseDebugLibraries>true</UseDebugLibraries>
+        <PlatformToolset>v145</PlatformToolset>
+        <CharacterSet>Unicode</CharacterSet>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="Configuration">
+        <ConfigurationType>DynamicLibrary</ConfigurationType>
+        <UseDebugLibraries>false</UseDebugLibraries>
+        <PlatformToolset>v145</PlatformToolset>
+        <WholeProgramOptimization>true</WholeProgramOptimization>
+        <CharacterSet>Unicode</CharacterSet>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
+        <ConfigurationType>DynamicLibrary</ConfigurationType>
+        <UseDebugLibraries>true</UseDebugLibraries>
+        <PlatformToolset>v145</PlatformToolset>
+        <CharacterSet>Unicode</CharacterSet>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
+        <ConfigurationType>DynamicLibrary</ConfigurationType>
+        <UseDebugLibraries>false</UseDebugLibraries>
+        <PlatformToolset>v145</PlatformToolset>
+        <WholeProgramOptimization>false</WholeProgramOptimization>
+        <CharacterSet>Unicode</CharacterSet>
+    </PropertyGroup>
+    <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props"/>
+    <ImportGroup Label="ExtensionSettings">
+        <Import Project="$(VCTargetsPath)\BuildCustomizations\masm.props" Condition="'$(Platform)'=='x64'"/>
+    </ImportGroup>
+    <ImportGroup Label="Shared">
+    </ImportGroup>
+    <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+        <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform"/>
+    </ImportGroup>
+    <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+        <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform"/>
+    </ImportGroup>
+    <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+        <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform"/>
+    </ImportGroup>
+    <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+        <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform"/>
+    </ImportGroup>
+    <PropertyGroup Label="UserMacros"/>
+    <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+        <ClCompile>
+            <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+            <WarningLevel>Level3</WarningLevel>
+            <SDLCheck>true</SDLCheck>
+            <PreprocessorDefinitions>WIN32;_DEBUG;MAINPLUGIN_EXPORTS;_WINDOWS;_USRDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+            <ConformanceMode>true</ConformanceMode>
+            <LanguageStandard>stdcpp20</LanguageStandard>
+            <PrecompiledHeader>Use</PrecompiledHeader>
+            <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
+        </ClCompile>
+        <Link>
+            <SubSystem>Windows</SubSystem>
+            <GenerateDebugInformation>true</GenerateDebugInformation>
+            <EnableUAC>false</EnableUAC>
+        </Link>
+    </ItemDefinitionGroup>
+    <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+        <ClCompile>
+            <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+            <WarningLevel>Level3</WarningLevel>
+            <FunctionLevelLinking>true</FunctionLevelLinking>
+            <IntrinsicFunctions>true</IntrinsicFunctions>
+            <SDLCheck>true</SDLCheck>
+            <PreprocessorDefinitions>WIN32;NDEBUG;MAINPLUGIN_EXPORTS;_WINDOWS;_USRDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+            <ConformanceMode>true</ConformanceMode>
+            <LanguageStandard>stdcpp20</LanguageStandard>
+            <PrecompiledHeader>Use</PrecompiledHeader>
+            <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
+        </ClCompile>
+        <Link>
+            <SubSystem>Windows</SubSystem>
+            <GenerateDebugInformation>true</GenerateDebugInformation>
+            <EnableUAC>false</EnableUAC>
+        </Link>
+    </ItemDefinitionGroup>
+    <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+        <ClCompile>
+            <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+            <WarningLevel>Level3</WarningLevel>
+            <SDLCheck>true</SDLCheck>
+            <PreprocessorDefinitions>_DEBUG;MAINPLUGIN_EXPORTS;_WINDOWS;_USRDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+            <ConformanceMode>true</ConformanceMode>
+            <LanguageStandard>stdcpp20</LanguageStandard>
+            <PrecompiledHeader>NotUsing</PrecompiledHeader>
+            <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
+            <MultiProcessorCompilation>true</MultiProcessorCompilation>
+        </ClCompile>
+        <Link>
+            <SubSystem>Windows</SubSystem>
+            <GenerateDebugInformation>true</GenerateDebugInformation>
+            <EnableUAC>false</EnableUAC>
+        </Link>
+    </ItemDefinitionGroup>
+    <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+        <ClCompile>
+            <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+            <WarningLevel>Level3</WarningLevel>
+            <FunctionLevelLinking>true</FunctionLevelLinking>
+            <IntrinsicFunctions>true</IntrinsicFunctions>
+            <SDLCheck>true</SDLCheck>
+            <PreprocessorDefinitions>NDEBUG;MAINPLUGIN_EXPORTS;_WINDOWS;_USRDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+            <ConformanceMode>true</ConformanceMode>
+            <LanguageStandard>stdcpp17</LanguageStandard>
+            <PrecompiledHeader>NotUsing</PrecompiledHeader>
+            <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
+            <MultiProcessorCompilation>true</MultiProcessorCompilation>
+            <ExceptionHandling>Async</ExceptionHandling>
+        </ClCompile>
+        <Link>
+            <SubSystem>Windows</SubSystem>
+            <GenerateDebugInformation>true</GenerateDebugInformation>
+            <EnableUAC>false</EnableUAC>
+        </Link>
+    </ItemDefinitionGroup>
+    <ItemGroup>
+        <ClInclude Include="Config\Config.h"/>
+        <ClInclude Include="AntiCensor\AntiCensor.h"/>
+        <ClInclude Include="DomainMap\DomainMap.h"/>
+        <ClInclude Include="Core\Hooks.h"/>
+        <ClInclude Include="Core\PageShortcuts.h"/>
+        <ClInclude Include="Core\Compatibility.h"/>
+        <ClInclude Include="ResinChoices\ResinChoices.h"/>
+        <ClInclude Include="Core\SharedState.h"/>
+        <ClInclude Include="Patterns\Patterns.h"/>
+        <ClInclude Include="Patterns\Game73.h"/>
+        <ClInclude Include="Automation\Automation.h"/>
+        <ClInclude Include="Core\GameShortcuts.h"/>
+        <ClInclude Include="HideUI\HideUI.h"/>
+        <ClInclude Include="HideUI\UIDLabel.h"/>
+        <ClInclude Include="UnderwaterMask\UnderwaterMask.h"/>
+        <ClInclude Include="Visual\Visual.h"/>
+        <ClInclude Include="FreeCamera\FreeCamera.h"/>
+        <ClInclude Include="Camera\Camera.h"/>
+        <ClInclude Include="CameraOffset\CameraOffset.h"/>
+        <ClInclude Include="CameraTweaks\CameraTweaks.h"/>
+        <ClInclude Include="CameraDistance\CameraDistance.h"/>
+        <ClInclude Include="CameraCollision\CameraCollision.h"/>
+        <ClInclude Include="PaimonFollow\PaimonFollow.h"/>
+        <ClInclude Include="VolumetricCloud\VolumetricCloud.h"/>
+        <ClInclude Include="TransparentJitter\TransparentJitter.h"/>
+        <ClInclude Include="il2cpp\Il2CppArray.h"/>
+        <ClInclude Include="il2cpp\Il2CppList.h"/>
+        <ClInclude Include="il2cpp\Il2CppObject.h"/>
+        <ClInclude Include="MinHook\MinHook.h"/>
+        <ClInclude Include="Scanner\Scanner.h"/>
+        <ClInclude Include="Core\Utils.h"/>
+    </ItemGroup>
+    <ItemGroup>
+        <ClCompile Include="Config\Config.cpp"/>
+        <ClCompile Include="AntiCensor\AntiCensor.cpp" Condition="'$(Platform)'=='x64'"/>
+        <ClCompile Include="DomainMap\DomainMap.cpp"/>
+        <ClCompile Include="Core\dllmain.cpp"/>
+        <ClCompile Include="Core\Hooks.cpp"/>
+        <ClCompile Include="ResinChoices\ResinChoices.cpp"/>
+        <ClCompile Include="Scanner\Scanner.cpp"/>
+        <ClCompile Include="Core\SharedState.cpp"/>
+        <ClCompile Include="Patterns\Patterns.cpp"/>
+        <ClCompile Include="Automation\Automation.cpp"/>
+        <ClCompile Include="Core\GameShortcuts.cpp"/>
+        <ClCompile Include="HideUI\HideUI.cpp"/>
+        <ClCompile Include="UnderwaterMask\UnderwaterMask.cpp"/>
+        <ClCompile Include="Visual\Visual.cpp"/>
+        <ClCompile Include="FreeCamera\FreeCamera.cpp"/>
+        <ClCompile Include="Camera\Camera.cpp"/>
+        <ClCompile Include="CameraOffset\CameraOffset.cpp"/>
+        <ClCompile Include="CameraTweaks\CameraTweaks.cpp"/>
+        <ClCompile Include="CameraDistance\CameraDistance.cpp"/>
+        <ClCompile Include="CameraCollision\CameraCollision.cpp"/>
+        <ClCompile Include="PaimonFollow\PaimonFollow.cpp"/>
+        <ClCompile Include="VolumetricCloud\VolumetricCloud.cpp"/>
+        <ClCompile Include="TransparentJitter\TransparentJitter.cpp"/>
+    </ItemGroup>
+    <ItemGroup>
+        <Content Include="MinHook\libMinHook.x64.lib"/>
+        <MASM Include="AntiCensor\AssetRegion.asm" Condition="'$(Platform)'=='x64'"/>
+    </ItemGroup>
+    <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets"/>
+    <ImportGroup Label="ExtensionTargets">
+        <Import Project="$(VCTargetsPath)\BuildCustomizations\masm.targets" Condition="'$(Platform)'=='x64'"/>
+    </ImportGroup>
+    <ItemGroup>
+        <ResourceCompile Include="Resource.rc">
+            <PreprocessorDefinitions>GV_MAJOR=$([System.Version]::Parse('$(LauncherVersion)').Major);GV_MINOR=$([System.Version]::Parse('$(LauncherVersion)').Minor);GV_BUILD=$([System.Version]::Parse('$(LauncherVersion)').Build);GV_REV=$([System.Version]::Parse('$(LauncherVersion)').Revision);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+        </ResourceCompile>
+    </ItemGroup>
+</Project>

@@ -1,0 +1,304 @@
+using Microsoft.UI.Xaml.Media.Animation;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.UI.Xaml.Media.Imaging;
+using QRCoder;
+
+namespace GenshinValhalla;
+
+public sealed partial class MainWindow
+{
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool MessageBeep(uint type);
+
+    private void ConfigureHome()
+    {
+        ConfigureAccountCards();
+        GameJump.Click+=(_,_)=>Navigate(1,0);
+        LayoutJump.Click+=(_,_)=>Navigate(4,1);
+        WidgetWishes.Click+=(_,_)=>Navigate(3,1);
+        WidgetNote.Click+=(_,_)=>OpenNote();
+        WidgetTools.Click+=(_,_)=>Navigate(3,0);
+        EditPresets.Click+=async (_,_)=>await GuardAsync(ChooseHomePresets);
+        var backgrounds=new MenuFlyout();
+        foreach (var (title,path,plain) in new[]{("内置背景","",false),("纯色","",true),("图片、视频与轮播","settings",false)})
+        {
+            var entry=new MenuFlyoutItem {Text=title};
+            entry.Click+=async (_,_)=>await Guard(()=> { if (path=="settings") Navigate(4,6); else SetBackground(path,plain); });
+            backgrounds.Items.Add(entry);
+        }
+        BackgroundJump.Flyout=backgrounds;
+        Wallpaper.ImageOpened+=(_,_)=>Motion.Play(Motion.Tween(Wallpaper,"Opacity",0,Wallpaper.Opacity,400,
+            new CircleEase { EasingMode=EasingMode.EaseOut }));
+        LaunchButton.PointerEntered+=(_,_)=>Motion.Fade(LaunchButtonHoverLayer,1,200);
+        LaunchButton.PointerExited+=(_,_)=>Motion.Fade(LaunchButtonHoverLayer,0,200);
+        LaunchButton.Click+=async (_,_)=>await GuardAsync(async ()=>
+        {
+            if (!Directory.Exists(profile.DirectoryPath)) { Navigate(1,0); return; }
+            LaunchButton.IsEnabled=false;
+            LaunchGlyph.Visibility=Visibility.Collapsed;
+            Launching.Visibility=Visibility.Visible;
+            Launching.IsActive=true;
+            try { await Launch(!profile.PlainLaunch); }
+            finally
+            {
+                LaunchButton.IsEnabled=true;
+                Launching.IsActive=false;
+                Launching.Visibility=Visibility.Collapsed;
+                LaunchGlyph.Visibility=Visibility.Visible;
+            }
+        });
+        home.PropertyChanged+=(_,args)=>
+        {
+            if (args.PropertyName==nameof(home.Offer)) UpdatePredownloadButton();
+            if (args.PropertyName==nameof(home.IsGameRunning))
+                Motion.Fade(LaunchButtonOverlayBorder,home.IsGameRunning ? 0 : 1,1500);
+        };
+        PredownloadButton.Click+=async (_,_)=>await GuardAsync(async ()=>
+        {
+            var clicked=home.Offer;
+            if (clicked?.Action is not { } action || operation!=null) return;
+            if (action==Operation.Merge)
+            {
+                Navigate(1,0,immediate:true);
+                if (clicked.CrossRegion)
+                {
+                    Status.Text="预下载目标与当前客户端区服不同，请先转换客户端。";
+                    return;
+                }
+            }
+            await Maintain(action);
+        });
+        Scene.SizeChanged+=(_,_)=>FitHome();
+    }
+
+    private void UpdatePredownloadButton()
+    {
+        var offer=home.Offer;
+        PredownloadButton.Visibility=Show(offer?.Action!=null);
+        if (offer?.Action==null || offer.Target==null) return;
+        bool complete=offer.Action==Operation.Merge;
+        PredownloadIcon.Glyph=complete ? "\uE73E" : "\uE896";
+        var label=LocalText.Label(complete ? "预下载完成，前往合并" : "预下载");
+        Describe(PredownloadButton,label+" · "+offer.Target.ToString(3));
+    }
+
+    private void FitHome()
+    {
+        var w=Scene.ActualWidth;
+        if (w<=0) return;
+        bool compact=w<573;
+        HomeLeft.Width=Math.Clamp(w-(compact ? 42 : 324),180,360);
+        LayoutAccountCards();
+        HomeLeft.Margin=new Thickness(24,0,0,compact ? 106 : 18);
+        HomeWidgets.Visibility=Show(!compact);
+        bool shortWindow=Scene.ActualHeight<500 || (PinnedPresets.Children.Count>0 && Scene.ActualHeight<575);
+        QuickBar.VerticalAlignment=VerticalAlignment.Top;
+        if (QuickBar.Child is StackPanel quick)
+        {
+            quick.Orientation=shortWindow ? Orientation.Horizontal : Orientation.Vertical;
+            QuickBar.Width=shortWindow ? double.NaN : 48;
+        }
+        HomeLayout.MinHeight=Math.Max(Scene.ActualHeight-1,compact ? 430 : 382);
+        if (shortWindow && !compact && PinnedPresets.Children.Count>0)
+            HomeLayout.MinHeight=Math.Max(HomeLayout.MinHeight,420);
+        Grid.SetColumn(StartGroup,compact ? 0 : 1);
+        Grid.SetColumnSpan(StartGroup,compact ? 2 : 1);
+    }
+
+    private MenuFlyout LaunchOptionsMenu()
+    {
+        var menu=new MenuFlyout();
+        foreach (var plain in new[] { false,true })
+        {
+            var option=new ToggleMenuFlyoutItem {Text=LocalText.Label(plain ? "普通启动" : "插件启动"),
+                IsChecked=plain==profile.PlainLaunch};
+            option.Click+=(_,_)=> { profile.PlainLaunch=plain; Save(); Render(); };
+            menu.Items.Add(option);
+        }
+        menu.Items.Add(new MenuFlyoutSeparator());
+        var plugin=new MenuFlyoutItem {Text="插件管理"};
+        plugin.Click+=(_,_)=>Navigate(2,0);
+        menu.Items.Add(plugin);
+        var settings=new MenuFlyoutItem {Text="启动配置"};
+        settings.Click+=(_,_)=>Navigate(4,4);
+        menu.Items.Add(settings);
+        var channel=new MenuFlyoutItem {Text="切换渠道或转服"};
+        channel.Click+=(_,_)=>Navigate(1,3);
+        menu.Items.Add(channel);
+        return menu;
+    }
+
+    private void HomePage()
+    {
+        foreach (var (button,key) in new[]{(GameJump,"游戏设置"),(LaunchMode,"本地插件"),(BackgroundJump,"更换背景"),(LayoutJump,"首页布局")})
+            button.Visibility=Show(!profile.HiddenShortcuts.Contains(key));
+        QuickBar.Visibility=Show(!profile.HideQuickActions && new[]{GameJump,LaunchMode,BackgroundJump,LayoutJump}
+            .Any(x=>x.Visibility==Visibility.Visible));
+        WidgetCard.Visibility=Show(!profile.HideWidgets);
+        PresetCard.Visibility=Show(!profile.HidePresets);
+        PinnedPresets.Children.Clear();
+        if (profile.PluginPresets.TryGetValue("Main",out var presets) && presets.Items.Count>0)
+        {
+            PluginPreset? current=null;
+            try
+            {
+                if (presets.CheckCurrent(MainPlugin())) Save();
+                current=presets.Current;
+            }
+            catch (Exception ex) { Status.Text=ex.Message; }
+            foreach (var preset in presets.Items.Where(p=>p.Pinned))
+            {
+                var button=ButtonFor(preset.Name,()=>UsePluginPreset(MainPlugin(),preset));
+                button.Style=StyleFor("QuickPresetStyle");
+                button.IsEnabled=preset!=current;
+                var title=Text(preset.Name);
+                title.TextTrimming=TextTrimming.CharacterEllipsis;
+                title.TextWrapping=TextWrapping.NoWrap;
+                title.HorizontalAlignment=HorizontalAlignment.Center;
+                var check=Icon("\uE73E",12);
+                check.Visibility=Show(preset==current);
+                button.Content=title;
+                var content=Pair(button,check);
+                content.ColumnDefinitions[1].Width=new GridLength(24);
+                content.ColumnSpacing=0;
+                Describe(button,preset.Name+(preset.Graphics==null ? "" : " · 含游戏画质"));
+                PinnedPresets.Children.Add(content);
+            }
+        }
+        PresetsScroll.Visibility=Show(PinnedPresets.Children.Count>0);
+        EmptyPresets.Visibility=Show(PinnedPresets.Children.Count==0);
+        LaunchButton.ContextFlyout=LaunchOptionsMenu();
+        LaunchMode.Flyout=LaunchOptionsMenu();
+        var mode=LocalText.Label(profile.PlainLaunch ? "普通启动" : "插件启动");
+        LaunchLabel.Text=LocalText.Label(Directory.Exists(profile.DirectoryPath) ? "点击启动游戏" : "请选择游戏路径");
+        Describe(LaunchButton,LaunchLabel.Text+" · "+mode);
+        ToolTipService.SetToolTip(LaunchMode,"选择启动方式 · "+mode);
+        ((FontIcon)LaunchMode.Content).Glyph=profile.PlainLaunch ? "\uF480" : "\uE9E9";
+        var color=LaunchColor;
+        LaunchButtonOverlayBorder.Background=new SolidColorBrush(Windows.UI.Color.FromArgb(102,color.R,color.G,color.B));
+        try
+        {
+            if (Storage.Read<Maintenance.Pending>("pending.json") is { } pending)
+                HomeInfo.Children.Add(Glass(Stack(5,Strong($"上次合并未完成 · {pending.Target}"),Muted("请重试同一版本，或在正式发布后执行修复。"))));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException)
+        {
+            HomeInfo.Children.Add(Glass(Stack(5,Strong("无法读取本机更新记录"),Muted("请先检查数据目录和 pending.json。"))));
+        }
+        if (!profile.HideGameCard)
+        {
+            var heading=Pair(Line(8,Icon("\uE7FC",18),Strong(LocalText.Label("原神"),16)),
+                GlyphButton("游戏设置","\uE713",()=>Guard(()=>Navigate(1,0)),28));
+            var summary=Bound(nameof(home.Summary));
+            var status=Bound(nameof(home.GameStatus));
+            var preview=Bound(nameof(home.Preview));
+            status.FontSize=preview.FontSize=13;
+            status.Opacity=preview.Opacity=.8;
+            var card=Stack(7,heading,summary,status);
+            if (Directory.Exists(profile.DirectoryPath)) card.Children.Add(preview);
+            HomeInfo.Children.Add(Glass(card,16,12));
+        }
+        UpdateAccountCards();
+        FitHome();
+    }
+
+    private async Task Launch(bool plugins)
+    {
+        if (starting) return;
+        starting = true;
+        try
+        {
+            Status.Text = "正在启动游戏…";
+            var game = await GameLaunch.StartAsync(profile, plugins);
+            Save();
+            TrackGame(game);
+            PlayLaunchSound();
+            Status.Text = "游戏已启动";
+            _ = GuardAsync(() => home.RefreshAsync(profile));
+            if (profile.AfterLaunch == 1) AppWindow.Hide();
+            else if (profile.AfterLaunch == 2 && operation == null) { closing = true; Close(); }
+        }
+        finally { starting = false; }
+    }
+
+    private string NoteKey => session?.Current is { } role ? $"{session.DeviceId}/{role.Region}/{role.Uid}" : "";
+
+
+    private async Task QrLoginAsync()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        var qr = await Community.CreateQrAsync(timeout.Token);
+        using var generator = new QRCodeGenerator();
+        using var matrix = generator.CreateQrCode(qr.Url,QRCodeGenerator.ECCLevel.M);
+        using var code = new PngByteQRCode(matrix);
+        using var stream = new MemoryStream(code.GetGraphic(8));
+        using var image = stream.AsRandomAccessStream();
+        var source = new BitmapImage();
+        await source.SetSourceAsync(image);
+        var panel = new StackPanel { Spacing=10 };
+        panel.Children.Add(new Image { Source=source,Width=256,Height=256 });
+        panel.Children.Add(Text("请使用米游社 App 扫码，在手机上确认后点击下方按钮。"));
+        while (!timeout.IsCancellationRequested && await Dialog("米游社扫码登录",panel,"已确认，读取角色"))
+        {
+            var result = await Community.FinishQrAsync(qr,timeout.Token);
+            if (result == null)
+            {
+                panel = new StackPanel { Spacing=10 };
+                panel.Children.Add(new Image { Source=source,Width=256,Height=256 });
+                panel.Children.Add(Text("还未收到手机确认，请确认后重试。"));
+                continue;
+            }
+            SetSession(result);
+            return;
+        }
+    }
+
+    private bool StillCurrent(Session original) => session?.DeviceId == original.DeviceId && session.Current == original.Current;
+
+    private static readonly SemaphoreSlim webEnvironmentGate=new(1,1);
+    internal static async Task<CoreWebView2Environment> LoginEnvironment()
+    {
+        await webEnvironmentGate.WaitAsync();
+        const string variable="WEBVIEW2_USER_DATA_FOLDER";
+        var previous=Environment.GetEnvironmentVariable(variable);
+        try
+        {
+            Environment.SetEnvironmentVariable(variable,Storage.PathFor("WebView"));
+            return await CoreWebView2Environment.CreateAsync();
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(variable,previous);
+            webEnvironmentGate.Release();
+        }
+    }
+
+    private async Task LoginAsync()
+    {
+        var browser = new WebView2 { Width = Math.Min(460,Root.ActualWidth-90), Height = Math.Clamp(Root.ActualHeight-250,180,485) };
+        var panel = new StackPanel { Spacing = 6 };
+        panel.Children.Add(Text("请在米哈游官方页面登录。确认后会将当前会话加密保存至本机。"));
+        panel.Children.Add(browser);
+        try
+        {
+            var environment = await LoginEnvironment();
+            await browser.EnsureCoreWebView2Async(environment);
+            var web = browser.CoreWebView2;
+            web.CookieManager.DeleteAllCookies();
+            web.Settings.AreDevToolsEnabled = false;
+            web.NewWindowRequested += (_,args) => args.Handled = true;
+            web.Navigate("https://user.mihoyo.com/");
+            if (!await Dialog("米游社登录", panel, "已登录，读取角色")) return;
+            var own = await web.CookieManager.GetCookiesAsync("https://api-takumi.mihoyo.com/");
+            var cookie = string.Join("; ",own.Where(c => c.Name is "cookie_token_v2" or "account_id_v2" or "account_mid_v2"
+                or "cookie_token" or "account_id" or "ltoken_v2" or "ltuid_v2" or "ltmid_v2" or "ltoken" or "ltuid")
+                .Select(c => c.Name + "=" + c.Value));
+            SetSession(await Community.Login(cookie));
+        }
+        finally
+        {
+            browser.CoreWebView2?.CookieManager.DeleteAllCookies();
+            browser.Close();
+        }
+    }
+}

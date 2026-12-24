@@ -1,0 +1,12 @@
+global using Microsoft.UI.Xaml;
+global using Microsoft.UI.Xaml.Controls;
+global using Microsoft.UI.Xaml.Media;
+global using System.Diagnostics;
+global using System.IO;
+global using GenshinValhalla.Helpers;
+global using GenshinValhalla.Models.GameServer;
+global using GenshinValhalla.Services;
+global using GenshinValhalla.Services.GameServer;
+global using GenshinValhalla.Services.Miyoushe;
+global using GenshinValhalla.ViewModels;
+global using WinRT.Interop;

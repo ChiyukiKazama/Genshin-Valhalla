@@ -1,0 +1,90 @@
+/*
+Copyright (c) FufuLauncher Dev Team. All rights reserved.
+Licensed under the MIT License.
+*/
+
+using System.Collections.Concurrent;
+using AsyncKeyedLock;
+using GenshinValhalla.Helpers;
+using GenshinValhalla.Models.GameServer;
+
+namespace GenshinValhalla.Services.GameServer;
+
+public sealed class GameUpdateContext
+{
+    public GameUpdateContext(string gameDir, GameServerScheme scheme, IProgress<GameServerConversionProgress> progress,
+        Action<string> log, CancellationToken token, GameServerDownloadMonitor? downloadMonitor = null,
+        string? chunksDirectory = null)
+    {
+        GameDir = gameDir;
+        Scheme = scheme;
+        Progress = progress;
+        Log = log;
+        Token = token;
+        DownloadMonitor = downloadMonitor;
+
+        ParallelOptions = new ParallelOptions
+        {
+            MaxDegreeOfParallelism = Math.Max(2, Environment.ProcessorCount),
+            CancellationToken = token,
+        };
+
+        ChunksDir = chunksDirectory ?? Path.Combine(gameDir, GameChunkCache.Chunks);
+    }
+
+    public string GameDir
+    {
+        get;
+    }
+
+    public GameServerScheme Scheme
+    {
+        get;
+    }
+
+    public IProgress<GameServerConversionProgress> Progress
+    {
+        get;
+    }
+
+    public Action<string> Log
+    {
+        get;
+    }
+
+    public CancellationToken Token
+    {
+        get;
+    }
+
+    public GameServerDownloadMonitor? DownloadMonitor
+    {
+        get;
+    }
+
+    public ParallelOptions ParallelOptions
+    {
+        get;
+    }
+
+    public string ChunksDir
+    {
+        get;
+    }
+
+    internal GameUpdateContext ForPatches() =>
+        new(GameDir, Scheme, Progress, Log, Token, DownloadMonitor, Path.Combine(GameDir, GameChunkCache.Patches));
+
+    public AsyncKeyedLocker<string> ChunkLocks
+    {
+        get;
+    } = new();
+
+    public ConcurrentDictionary<string, byte> ValidatedChunks
+    {
+        get;
+    } = new(StringComparer.Ordinal);
+
+    public string GetGameFilePath(string assetName) => GameServerFileTransaction.ResolvePath(GameDir, assetName);
+    public string GetChunkFilePath(string name) => GameChunkCache.BlockPath(ChunksDir, name);
+}

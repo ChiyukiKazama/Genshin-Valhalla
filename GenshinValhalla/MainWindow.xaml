@@ -1,0 +1,1301 @@
+<Window x:Class="GenshinValhalla.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:helpers="using:GenshinValhalla.Helpers"
+    xmlns:local="using:GenshinValhalla"
+    xmlns:tb="using:H.NotifyIcon"
+    Title="原神英灵殿  ·  GenshinValhalla">
+    <Grid x:Name="Root">
+        <Grid.Resources>
+            <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="PageColor" Color="#F3F3F3" />
+                    <AcrylicBrush
+                        x:Key="Glass"
+                        FallbackColor="#E5FFFFFF"
+                        TintColor="#FFFFFF"
+                        TintOpacity="0.6" />
+                    <SolidColorBrush x:Key="CardButtonBackgroundBrush" Color="#0D000000" />
+                    <SolidColorBrush x:Key="SafeCardBrush" Color="#0A000000" />
+                    <SolidColorBrush x:Key="SafeBorderBrush" Color="#1A000000" />
+                    <SolidColorBrush x:Key="SafeHoverBrush" Color="#14000000" />
+                    <SolidColorBrush x:Key="SafeSecondaryTextBrush" Color="#99000000" />
+                </ResourceDictionary>
+
+                <ResourceDictionary x:Key="Default">
+                    <SolidColorBrush x:Key="PageColor" Color="#202020" />
+                    <AcrylicBrush
+                        x:Key="Glass"
+                        FallbackColor="#CC000000"
+                        TintColor="#000000"
+                        TintOpacity="0.15" />
+                    <SolidColorBrush x:Key="CardButtonBackgroundBrush" Color="#1AFFFFFF" />
+                    <SolidColorBrush x:Key="SafeCardBrush" Color="#14FFFFFF" />
+                    <SolidColorBrush x:Key="SafeBorderBrush" Color="#20FFFFFF" />
+                    <SolidColorBrush x:Key="SafeHoverBrush" Color="#24FFFFFF" />
+                    <SolidColorBrush x:Key="SafeSecondaryTextBrush" Color="#B3FFFFFF" />
+                </ResourceDictionary>
+
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="PageColor" Color="#202020" />
+                    <AcrylicBrush x:Key="Glass" FallbackColor="#CC000000" TintColor="#000000"
+                                  TintOpacity="0.15" />
+                    <SolidColorBrush x:Key="CardButtonBackgroundBrush" Color="#1AFFFFFF" />
+                    <SolidColorBrush x:Key="SafeCardBrush" Color="#14FFFFFF" />
+                    <SolidColorBrush x:Key="SafeBorderBrush" Color="#20FFFFFF" />
+                    <SolidColorBrush x:Key="SafeHoverBrush" Color="#24FFFFFF" />
+                    <SolidColorBrush x:Key="SafeSecondaryTextBrush" Color="#B3FFFFFF" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+
+            <SvgImageSource x:Key="AppEmblem" UriSource="ms-appx:///Assets/Emblem.svg" />
+            <AcrylicBrush
+                x:Key="LaunchButtonBackgroundBrush"
+                FallbackColor="#CC000000"
+                TintColor="#000000"
+                TintOpacity="0.15" />
+            <SolidColorBrush x:Key="LaunchButtonHoverBrush" Color="#26FFFFFF" />
+            <Style x:Key="SettingsCardStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource Glass}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="14" />
+                <Setter Property="Padding" Value="24" />
+            </Style>
+
+            <Style x:Key="SectionHeaderStyle" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="14" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Foreground" Value="{ThemeResource SafeSecondaryTextBrush}" />
+                <Setter Property="helpers:TrimmedToolTip.IsEnabled" Value="True" />
+                <Setter Property="Margin" Value="4,0,0,8" />
+                <Setter Property="FontFamily" Value="{StaticResource AppGlobalFont}" />
+                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                <Setter Property="TextWrapping" Value="NoWrap" />
+            </Style>
+
+            <Style x:Key="SettingsRowStyle" TargetType="Grid">
+                <Setter Property="MinHeight" Value="44" />
+                <Setter Property="Margin" Value="-10,0,-10,0" />
+                <Setter Property="Padding" Value="10,10,10,10" />
+                <Setter Property="CornerRadius" Value="6" />
+                <Setter Property="Tag" Value="SettingsRow" />
+            </Style>
+
+            <Style x:Key="RowIconStyle" TargetType="FontIcon">
+                <Setter Property="FontSize" Value="22.5" />
+                <Setter Property="Width" Value="25" />
+                <Setter Property="Margin" Value="0,0,11,0" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                <Setter Property="FontFamily" Value="{StaticResource FluentIconsFont}" />
+            </Style>
+
+            <Style x:Key="RowTextStyle" TargetType="StackPanel">
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="Spacing" Value="2" />
+            </Style>
+
+            <Style x:Key="RowTitleStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+                <Setter Property="FontSize" Value="14" />
+                <Setter Property="TextWrapping" Value="NoWrap" />
+                <Setter Property="helpers:TrimmedToolTip.IsEnabled" Value="True" />
+                <Setter Property="FontFamily" Value="{StaticResource AppGlobalFont}" />
+                <Setter Property="Tag" Value="RowTitle" />
+                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            </Style>
+
+            <Style x:Key="RowCaptionStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+                <Setter Property="Opacity" Value="0.65" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+                <Setter Property="MaxLines" Value="2" />
+                <Setter Property="helpers:TrimmedToolTip.IsEnabled" Value="True" />
+                <Setter Property="FontFamily" Value="{StaticResource AppGlobalFont}" />
+                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            </Style>
+
+            <Style x:Key="RowDividerStyle" TargetType="Rectangle">
+                <Setter Property="Height" Value="1" />
+                <Setter Property="Fill" Value="{ThemeResource SafeBorderBrush}" />
+                <Setter Property="Margin" Value="-24,6,-24,6" />
+            </Style>
+
+            <Style x:Key="RowSubPanelStyle" TargetType="StackPanel">
+                <Setter Property="Margin" Value="36,0,0,10" />
+                <Setter Property="Spacing" Value="8" />
+            </Style>
+
+            <Style x:Key="RowToggleStyle" TargetType="ToggleSwitch">
+                <Setter Property="FontFamily" Value="{StaticResource AppGlobalFont}" />
+                <Setter Property="Foreground" Value="{ThemeResource ToggleSwitchContentForeground}" />
+                <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
+                <Setter Property="OnContent" Value="" />
+                <Setter Property="OffContent" Value="" />
+                <Setter Property="MinWidth" Value="0" />
+                <Setter Property="Margin" Value="16,0,0,0" />
+                <Setter Property="HorizontalAlignment" Value="Right" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+
+            <Style x:Key="RowButtonStyle" TargetType="Button">
+                <Setter Property="FontFamily" Value="{StaticResource AppGlobalFont}" />
+                <Setter Property="Padding" Value="16,6" />
+                <Setter Property="CornerRadius" Value="6" />
+                <Setter Property="Margin" Value="16,0,0,0" />
+                <Setter Property="HorizontalAlignment" Value="Right" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+
+            <Style x:Key="RowComboBoxStyle" TargetType="ComboBox">
+                <Setter Property="Background" Value="{ThemeResource ComboBoxBackground}" />
+                <Setter Property="Foreground" Value="{ThemeResource ComboBoxForeground}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource ComboBoxBorderBrush}" />
+                <Setter Property="BorderThickness" Value="{ThemeResource ComboBoxBorderThemeThickness}" />
+                <Setter Property="Padding" Value="{ThemeResource ComboBoxPadding}" />
+                <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
+                <Setter Property="FontFamily" Value="{StaticResource AppGlobalFont}" />
+                <Setter Property="MinWidth" Value="200" />
+                <Setter Property="Margin" Value="16,0,0,0" />
+                <Setter Property="HorizontalAlignment" Value="Right" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+
+            <Style x:Key="RowTextBoxStyle" TargetType="TextBox">
+                <Setter Property="Background" Value="{ThemeResource TextControlBackground}" />
+                <Setter Property="Foreground" Value="{ThemeResource TextControlForeground}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource TextControlBorderBrush}" />
+                <Setter Property="BorderThickness" Value="{ThemeResource TextControlBorderThemeThickness}" />
+                <Setter Property="Padding" Value="{ThemeResource TextControlThemePadding}" />
+                <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
+                <Setter Property="FontFamily" Value="{StaticResource AppGlobalFont}" />
+                <Setter Property="Width" Value="180" />
+                <Setter Property="Margin" Value="16,0,0,0" />
+                <Setter Property="HorizontalAlignment" Value="Right" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+
+            <Style x:Key="RowNumberBoxStyle" TargetType="NumberBox">
+                <Setter Property="Background" Value="{ThemeResource TextControlBackground}" />
+                <Setter Property="Foreground" Value="{ThemeResource TextControlForeground}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource TextControlBorderBrush}" />
+                <Setter Property="BorderThickness" Value="{ThemeResource TextControlBorderThemeThickness}" />
+                <Setter Property="Padding" Value="{ThemeResource TextControlThemePadding}" />
+                <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
+                <Setter Property="FontFamily" Value="{StaticResource AppGlobalFont}" />
+                <Setter Property="Width" Value="160" />
+                <Setter Property="Margin" Value="16,0,0,0" />
+                <Setter Property="SpinButtonPlacementMode" Value="Compact" />
+                <Setter Property="HorizontalAlignment" Value="Right" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+
+            <Style x:Key="ActionButtonStyle" TargetType="Button">
+                <Setter Property="FontFamily" Value="{StaticResource AppGlobalFont}" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="Padding" Value="16" />
+                <Setter Property="Background" Value="{ThemeResource Glass}" />
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="10" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Grid>
+                                <ContentPresenter
+                                    x:Name="ContentPresenter"
+                                    Padding="{TemplateBinding Padding}"
+                                    HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                    VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                    AutomationProperties.AccessibilityView="Raw"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    Content="{TemplateBinding Content}"
+                                    ContentTransitions="{TemplateBinding ContentTransitions}"
+                                    CornerRadius="{TemplateBinding CornerRadius}" />
+                                <Border
+                                    x:Name="HighlightBorder"
+                                    BorderBrush="{ThemeResource TextFillColorPrimaryBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="{TemplateBinding CornerRadius}"
+                                    IsHitTestVisible="False"
+                                    Opacity="0" />
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal">
+                                            <Storyboard>
+                                                <DoubleAnimation
+                                                    Storyboard.TargetName="HighlightBorder"
+                                                    Storyboard.TargetProperty="Opacity"
+                                                    To="0"
+                                                    Duration="0:0:0.25" />
+                                            </Storyboard>
+                                        </VisualState>
+                                        <VisualState x:Name="PointerOver">
+                                            <Storyboard>
+                                                <DoubleAnimation
+                                                    Storyboard.TargetName="HighlightBorder"
+                                                    Storyboard.TargetProperty="Opacity"
+                                                    To="1"
+                                                    Duration="0:0:0.25" />
+                                            </Storyboard>
+                                        </VisualState>
+                                        <VisualState x:Name="Pressed" />
+                                        <VisualState x:Name="Disabled">
+                                            <Storyboard>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentPresenter"
+                                                                               Storyboard.TargetProperty="Foreground">
+                                                    <DiscreteObjectKeyFrame KeyTime="0"
+                                                                            Value="{ThemeResource TextFillColorTertiaryBrush}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                            </Storyboard>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <Style x:Key="SafeStatCardStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource SafeCardBrush}" />
+                <Setter Property="CornerRadius" Value="10" />
+                <Setter Property="Padding" Value="14,12" />
+                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+            </Style>
+
+            <Style x:Key="SafeToolCardButtonStyle" TargetType="Button">
+                <Setter Property="FontFamily" Value="{StaticResource AppGlobalFont}" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="VerticalAlignment" Value="Stretch" />
+                <Setter Property="Padding" Value="16" />
+                <Setter Property="Background" Value="{ThemeResource SafeCardBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="10" />
+                <Setter Property="UseSystemFocusVisuals" Value="True" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Grid>
+                                <Border x:Name="ContentBorder"
+                                        Background="{TemplateBinding Background}"
+                                        BorderBrush="{TemplateBinding BorderBrush}"
+                                        BorderThickness="{TemplateBinding BorderThickness}"
+                                        CornerRadius="{TemplateBinding CornerRadius}" />
+
+                                <Border x:Name="HoverLayer"
+                                        Background="{ThemeResource SafeHoverBrush}"
+                                        CornerRadius="{TemplateBinding CornerRadius}"
+                                        Opacity="0" />
+
+                                <ContentPresenter x:Name="ContentPresenter"
+                                                  Content="{TemplateBinding Content}"
+                                                  ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                  ContentTransitions="{TemplateBinding ContentTransitions}"
+                                                  HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                                  Padding="{TemplateBinding Padding}"
+                                                  Foreground="{TemplateBinding Foreground}" />
+
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal" />
+                                        <VisualState x:Name="PointerOver">
+                                            <VisualState.Setters>
+                                                <Setter Target="HoverLayer.Opacity" Value="1" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Pressed">
+                                            <VisualState.Setters>
+                                                <Setter Target="HoverLayer.Opacity" Value="1" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Disabled">
+                                            <VisualState.Setters>
+                                                <Setter Target="HoverLayer.Opacity" Value="0" />
+                                                <Setter Target="ContentPresenter.Opacity" Value="0.4" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+
+                                        <VisualStateGroup.Transitions>
+                                            <VisualTransition To="PointerOver" GeneratedDuration="0:0:0.18">
+                                                <Storyboard>
+                                                    <DoubleAnimation Storyboard.TargetName="HoverLayer"
+                                                                     Storyboard.TargetProperty="Opacity"
+                                                                     To="1" Duration="0:0:0.18">
+                                                        <DoubleAnimation.EasingFunction>
+                                                            <CubicEase EasingMode="EaseOut" />
+                                                        </DoubleAnimation.EasingFunction>
+                                                    </DoubleAnimation>
+                                                </Storyboard>
+                                            </VisualTransition>
+                                            <VisualTransition To="Normal" GeneratedDuration="0:0:0.22">
+                                                <Storyboard>
+                                                    <DoubleAnimation Storyboard.TargetName="HoverLayer"
+                                                                     Storyboard.TargetProperty="Opacity"
+                                                                     To="0" Duration="0:0:0.22">
+                                                        <DoubleAnimation.EasingFunction>
+                                                            <CubicEase EasingMode="EaseOut" />
+                                                        </DoubleAnimation.EasingFunction>
+                                                    </DoubleAnimation>
+                                                </Storyboard>
+                                            </VisualTransition>
+                                            <VisualTransition To="Pressed" GeneratedDuration="0:0:0.08">
+                                                <Storyboard>
+                                                    <DoubleAnimation Storyboard.TargetName="HoverLayer"
+                                                                     Storyboard.TargetProperty="Opacity"
+                                                                     To="1" Duration="0:0:0.08" />
+                                                </Storyboard>
+                                            </VisualTransition>
+                                        </VisualStateGroup.Transitions>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <Style x:Key="ToolCardButtonStyle" TargetType="Button">
+                <Setter Property="FontFamily" Value="{StaticResource AppGlobalFont}" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="VerticalAlignment" Value="Stretch" />
+                <Setter Property="MinHeight" Value="92" />
+                <Setter Property="Padding" Value="16" />
+                <Setter Property="Background" Value="{ThemeResource Glass}" />
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="10" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Grid>
+                                <ContentPresenter x:Name="ContentPresenter"
+                                                  AutomationProperties.AccessibilityView="Raw"
+                                                  Background="{TemplateBinding Background}"
+                                                  BorderBrush="{TemplateBinding BorderBrush}"
+                                                  BorderThickness="{TemplateBinding BorderThickness}"
+                                                  Content="{TemplateBinding Content}"
+                                                  ContentTransitions="{TemplateBinding ContentTransitions}"
+                                                  CornerRadius="{TemplateBinding CornerRadius}"
+                                                  Padding="{TemplateBinding Padding}"
+                                                  HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+                                <Border x:Name="HighlightBorder"
+                                        BorderBrush="{ThemeResource TextFillColorPrimaryBrush}"
+                                        BorderThickness="{TemplateBinding BorderThickness}"
+                                        CornerRadius="{TemplateBinding CornerRadius}"
+                                        IsHitTestVisible="False"
+                                        Opacity="0" />
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal">
+                                            <Storyboard>
+                                                <DoubleAnimation
+                                                    Storyboard.TargetName="HighlightBorder"
+                                                    Storyboard.TargetProperty="Opacity"
+                                                    To="0"
+                                                    Duration="0:0:0.25" />
+                                            </Storyboard>
+                                        </VisualState>
+                                        <VisualState x:Name="PointerOver">
+                                            <Storyboard>
+                                                <DoubleAnimation
+                                                    Storyboard.TargetName="HighlightBorder"
+                                                    Storyboard.TargetProperty="Opacity"
+                                                    To="1"
+                                                    Duration="0:0:0.25" />
+                                            </Storyboard>
+                                        </VisualState>
+                                        <VisualState x:Name="Pressed" />
+                                        <VisualState x:Name="Disabled">
+                                            <Storyboard>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentPresenter"
+                                                                               Storyboard.TargetProperty="Foreground">
+                                                    <DiscreteObjectKeyFrame KeyTime="0"
+                                                                            Value="{ThemeResource TextFillColorTertiaryBrush}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                            </Storyboard>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+                <Style x:Key="AccountStatistic" TargetType="StackPanel">
+                    <Setter Property="Padding" Value="12" />
+                    <Setter Property="CornerRadius" Value="10" />
+                    <Setter Property="Spacing" Value="4" />
+                    <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorSecondaryBrush}" />
+                </Style>
+                <Style x:Key="SecondaryLabel" TargetType="TextBlock">
+                    <Setter Property="Foreground" Value="{ThemeResource SafeSecondaryTextBrush}" />
+                    <Setter Property="FontFamily" Value="{StaticResource AppGlobalFont}" />
+                    <Setter Property="helpers:TrimmedToolTip.IsEnabled" Value="True" />
+                </Style>
+                <Style x:Key="ToolIconBox" TargetType="Border">
+                    <Setter Property="Background" Value="{ThemeResource SafeCardBrush}" />
+                    <Setter Property="CornerRadius" Value="10" />
+                    <Setter Property="Width" Value="48" />
+                    <Setter Property="Height" Value="48" />
+                </Style>
+                <Style x:Key="QuickPresetStyle" TargetType="Button">
+                    <Setter Property="HorizontalAlignment" Value="Stretch" />
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    <Setter Property="CornerRadius" Value="4" />
+                    <Setter Property="BorderThickness" Value="0" />
+                    <Setter Property="Background" Value="{ThemeResource CardButtonBackgroundBrush}" />
+                    <Setter Property="Padding" Value="12,6" />
+                    <Setter Property="Margin" Value="0,2" />
+                </Style>
+                <Style x:Key="PanelStyle" TargetType="Border" BasedOn="{StaticResource SettingsCardStyle}">
+                    <Setter Property="Padding" Value="0" />
+                </Style>
+                <Style x:Key="ShortcutStyle" TargetType="Button">
+                    <Setter Property="Width" Value="36"/>
+                    <Setter Property="BorderThickness" Value="0"/>
+                    <Setter Property="HorizontalAlignment" Value="Stretch" />
+                    <Setter Property="Height" Value="36" />
+                    <Setter Property="Padding" Value="8" />
+                    <Setter Property="Margin" Value="3" />
+                    <Setter Property="CornerRadius" Value="8" />
+                    <Setter Property="Background" Value="{ThemeResource CardButtonBackgroundBrush}" />
+                </Style>
+            </ResourceDictionary>
+        </Grid.Resources>
+
+        <tb:TaskbarIcon x:Name="Tray" IconSource="/Assets/AppIcon.ico" ToolTipText="原神英灵殿" />
+        <Grid IsHitTestVisible="False">
+            <Image x:Name="Wallpaper" helpers:ImageFadeInHelper.IsFadeInEnabled="False" VerticalAlignment="Top" Stretch="UniformToFill" Margin="0,-25,0,0" />
+            <MediaPlayerElement x:Name="Movie" Visibility="Collapsed" Stretch="UniformToFill" AreTransportControlsEnabled="False" />
+        </Grid>
+        <Border x:Name="Shade" Background="{ThemeResource PageColor}" IsHitTestVisible="False" Opacity="0">
+            <Border.RenderTransform>
+                <TranslateTransform x:Name="OverlayTranslate" Y="2000"/>
+            </Border.RenderTransform>
+        </Border>
+        <NavigationView x:Name="MainNav" PaneDisplayMode="Left" IsPaneOpen="False" IsSettingsVisible="False"
+                        IsBackButtonVisible="Collapsed" IsTitleBarAutoPaddingEnabled="False" IsPaneToggleButtonVisible="True"
+                        OpenPaneLength="150" CompactPaneLength="60" Background="{x:Null}">
+            <NavigationView.Resources>
+                <ResourceDictionary>
+                    <ResourceDictionary.ThemeDictionaries>
+                        <ResourceDictionary x:Key="Light">
+                            <AcrylicBrush x:Key="NavigationViewDefaultPaneBackground"
+                                          TintColor="#FFFFFF"
+                                          TintOpacity="0.6"
+                                          FallbackColor="#E5FFFFFF" />
+                            <AcrylicBrush x:Key="NavigationViewExpandedPaneBackground"
+                                          TintColor="#FFFFFF"
+                                          TintOpacity="0.6"
+                                          FallbackColor="#E5FFFFFF" />
+                        </ResourceDictionary>
+                        <ResourceDictionary x:Key="Dark">
+                            <AcrylicBrush x:Key="NavigationViewDefaultPaneBackground"
+                                          TintColor="#000000"
+                                          TintOpacity="0.15"
+                                          FallbackColor="#CC000000" />
+                            <AcrylicBrush x:Key="NavigationViewExpandedPaneBackground"
+                                          TintColor="#000000"
+                                          TintOpacity="0.15"
+                                          FallbackColor="#CC000000" />
+                        </ResourceDictionary>
+                    </ResourceDictionary.ThemeDictionaries>
+
+                    <FontFamily x:Key="ActionIconFont">Segoe Fluent Icons, Segoe MDL2 Assets, Segoe UI Symbol</FontFamily>
+
+                    <CornerRadius x:Key="NavigationViewContentGridCornerRadius">0</CornerRadius>
+                    <CornerRadius x:Key="NavigationViewItemCornerRadius">0</CornerRadius>
+                    <Thickness x:Key="NavigationViewContentGridBorderThickness">0</Thickness>
+                    <Thickness x:Key="NavigationViewBorderThickness">0</Thickness>
+
+                    <Style TargetType="NavigationViewItem">
+                        <Setter Property="FontFamily" Value="{StaticResource AppGlobalFont}" />
+                        <Setter Property="MinHeight" Value="48" />
+                        <Setter Property="Margin" Value="0,1,0,1" />
+                    </Style>
+                    <Style TargetType="FontIcon">
+                        <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+                    </Style>
+                    <SolidColorBrush x:Key="NavigationViewContentBackground" Color="Transparent" />
+                    <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="Transparent" />
+                </ResourceDictionary>
+            </NavigationView.Resources>
+
+            <NavigationView.MenuItems>
+                <NavigationViewItem x:Name="NavMain" Tag="0">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xF480;"
+                                  FontFamily="{StaticResource FluentIconsFont}"
+                                  FontSize="24"
+                                  RenderTransformOrigin="0.5,0.5">
+                            <FontIcon.RenderTransform>
+                                <ScaleTransform ScaleX="1.35" ScaleY="1.35" />
+                            </FontIcon.RenderTransform>
+                        </FontIcon>
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+
+                <NavigationViewItem x:Name="NavPluginSettings" Tag="5">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE9E9;"
+                                  FontFamily="{StaticResource FluentIconsFont}"
+                                  FontSize="24"
+                                  RenderTransformOrigin="0.5,0.5">
+                            <FontIcon.RenderTransform>
+                                <ScaleTransform ScaleX="1.35" ScaleY="1.35" />
+                            </FontIcon.RenderTransform>
+                        </FontIcon>
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+
+                <NavigationViewItem x:Name="NavControlPanel" Tag="3">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xF82E;"
+                                  FontFamily="{StaticResource FluentIconsFont}"
+                                  FontSize="24"
+                                  RenderTransformOrigin="0.5,0.5">
+                            <FontIcon.RenderTransform>
+                                <ScaleTransform ScaleX="1.35" ScaleY="1.35" />
+                            </FontIcon.RenderTransform>
+                        </FontIcon>
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+
+                <NavigationViewItem x:Name="NavGameSettings" Tag="1">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE68A;"
+                                  FontFamily="{StaticResource FluentIconsFont}"
+                                  FontSize="24"
+                                  RenderTransformOrigin="0.5,0.5">
+                            <FontIcon.RenderTransform>
+                                <ScaleTransform ScaleX="1.35" ScaleY="1.35" />
+                            </FontIcon.RenderTransform>
+                        </FontIcon>
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+
+                <NavigationViewItem x:Name="NavAccount" Tag="6">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xF5BD;"
+                                  FontFamily="{StaticResource FluentIconsFont}"
+                                  FontSize="24"
+                                  RenderTransformOrigin="0.5,0.5">
+                            <FontIcon.RenderTransform>
+                                <ScaleTransform ScaleX="1.35" ScaleY="1.35" />
+                            </FontIcon.RenderTransform>
+                        </FontIcon>
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+
+                <NavigationViewItem x:Name="NavOther" Tag="7">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xF8CB;"
+                                  FontFamily="{StaticResource FluentIconsFont}"
+                                  FontSize="24"
+                                  RenderTransformOrigin="0.5,0.5">
+                            <FontIcon.RenderTransform>
+                                <ScaleTransform ScaleX="1.35" ScaleY="1.35" />
+                            </FontIcon.RenderTransform>
+                        </FontIcon>
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+
+                <NavigationViewItem x:Name="NavPlugin" Tag="2">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xF133;"
+                                  FontFamily="{StaticResource FluentIconsFont}"
+                                  FontSize="24"
+                                  RenderTransformOrigin="0.5,0.5">
+                            <FontIcon.RenderTransform>
+                                <ScaleTransform ScaleX="1.35" ScaleY="1.35" />
+                            </FontIcon.RenderTransform>
+                        </FontIcon>
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+
+                <NavigationViewItem x:Name="NavHelp" Tag="8">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE186;"
+                                  FontFamily="{StaticResource FluentIconsFont}"
+                                  FontSize="24"
+                                  RenderTransformOrigin="0.5,0.5">
+                            <FontIcon.RenderTransform>
+                                <ScaleTransform ScaleX="1.35" ScaleY="1.35" />
+                            </FontIcon.RenderTransform>
+                        </FontIcon>
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+            </NavigationView.MenuItems>
+            <NavigationView.PaneFooter>
+                <Grid Padding="10,0,6,8" ColumnDefinitions="42,*" x:Name="AccountFooter">
+                    <Button x:Name="AccountNavButton" Width="42" Height="42" Padding="0" CornerRadius="21"
+                            Style="{StaticResource SubtleButtonStyle}" ToolTipService.ToolTip="米游社账号">
+                        <PersonPicture x:Name="AccountAvatar" Width="34" Height="34" />
+                    </Button>
+                    <TextBlock x:Name="AccountNavText" VerticalAlignment="Center" Margin="6,0,0,0" Grid.Column="1"
+                               TextTrimming="CharacterEllipsis" IsHitTestVisible="False"/>
+                </Grid>
+            </NavigationView.PaneFooter>
+            <NavigationView.FooterMenuItems>
+                <NavigationViewItem x:Name="NavSettings" Tag="4">
+                    <NavigationViewItem.Icon>
+                        <FontIcon x:Name="SettingsIcon"
+                                  Glyph="&#xF6A9;" FontFamily="{StaticResource FluentIconsFont}"
+                                  FontSize="24"
+                                  RenderTransformOrigin="0.5,0.5">
+                            <FontIcon.RenderTransform>
+                                <TransformGroup>
+                                    <ScaleTransform ScaleX="1.35" ScaleY="1.35" />
+                                    <RotateTransform x:Name="SettingsIconRotation" Angle="0" />
+                                </TransformGroup>
+                            </FontIcon.RenderTransform>
+                        </FontIcon>
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+            </NavigationView.FooterMenuItems>
+            <Grid RowDefinitions="*,Auto" Margin="0,40,0,0">
+                <ScrollViewer x:Name="Scene" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled"
+                              HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+                    <Grid x:Name="HomeLayout" MinHeight="495" ColumnDefinitions="Auto,*" RenderTransformOrigin="0.5,0.5">
+                        <Grid.RenderTransform>
+                            <TransformGroup>
+                                <ScaleTransform x:Name="RootLayoutScale"/>
+                                <TranslateTransform x:Name="HomeTranslation"/>
+                            </TransformGroup>
+                        </Grid.RenderTransform>
+                        <StackPanel x:Name="HomeLeft" Grid.Column="0" Width="360" Margin="24,0,0,18"
+                                    HorizontalAlignment="Left" VerticalAlignment="Bottom" Spacing="12">
+                            <StackPanel x:Name="HomeInfo" Spacing="12"/>
+                            <Grid x:Name="AccountCards" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" Visibility="Collapsed">
+                                <Grid.Resources>
+                                    <Style x:Key="CardAction" TargetType="Button">
+                                        <Setter Property="Background" Value="{ThemeResource CardButtonBackgroundBrush}" />
+                                        <Setter Property="BorderThickness" Value="0"/>
+                                        <Setter Property="Padding" Value="0"/>
+                                        <Setter Property="CornerRadius" Value="4"/>
+                                        <Setter Property="Width" Value="24"/>
+                                        <Setter Property="Height" Value="24"/>
+                                    </Style>
+                                    <Style x:Key="AccountHeading" TargetType="TextBlock">
+                                        <Setter Property="FontFamily" Value="{StaticResource AppGlobalFont}"/>
+                                        <Setter Property="VerticalAlignment" Value="Center"/>
+                                        <Setter Property="FontWeight" Value="SemiBold"/>
+                                        <Setter Property="FontSize" Value="14"/>
+                                        <Setter Property="Opacity" Value="0.9"/>
+                                        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                    </Style>
+                                    <DataTemplate x:Key="NoteItem">
+                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" ToolTipService.ToolTip="{Binding Label}">
+                                            <Image Width="24" Height="24" Source="{Binding Image}" Stretch="Uniform"/>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                <TextBlock FontSize="11" Opacity="0.7" Text="{Binding Label}" TextWrapping="NoWrap"/>
+                                                <TextBlock FontSize="{Binding ValueSize}" FontWeight="SemiBold" Text="{Binding Value}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </DataTemplate>
+                                </Grid.Resources>
+                                <Grid x:Name="CheckinCard" Translation="0,0,32">
+                                    <Grid.Shadow><ThemeShadow/></Grid.Shadow>
+                                    <Border Background="{ThemeResource Glass}" CornerRadius="8"/>
+                                    <Grid Padding="12" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                          BorderThickness="1" CornerRadius="8" RowDefinitions="Auto,*,Auto">
+                                        <Grid Margin="0,0,0,8" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
+                                            <TextBlock x:Name="CheckinHeading" Style="{StaticResource AccountHeading}" Text="签到"/>
+                                            <Button x:Name="CalendarButton" Grid.Column="1" Style="{StaticResource CardAction}"
+                                                    ToolTipService.ToolTip="奖励日历" AutomationProperties.Name="奖励日历">
+                                                <FontIcon FontFamily="{StaticResource FluentIconsFont}" FontSize="14" Glyph="&#xF213;"/>
+                                            </Button>
+                                            <Button x:Name="SignSettingsButton" Grid.Column="2" Style="{StaticResource CardAction}"
+                                                    ToolTipService.ToolTip="签到项目" AutomationProperties.Name="签到项目">
+                                                <FontIcon FontSize="11" Glyph="&#xE713;"/>
+                                            </Button>
+                                            <Button x:Name="SignStateButton" Grid.Column="3" Style="{StaticResource CardAction}"
+                                                    AutomationProperties.Name="签到详情">
+                                                <FontIcon x:Name="SignStateGlyph" FontSize="12" Glyph="&#xE8D0;"/>
+                                            </Button>
+                                        </Grid>
+                                        <Grid Grid.Row="1" Margin="0,0,0,10">
+                                            <TextBlock x:Name="CheckinEmptyText" VerticalAlignment="Center" FontSize="12"
+                                                       MaxLines="2" Opacity="0.8" TextWrapping="Wrap"/>
+                                            <Grid x:Name="CheckinDataPanel" Opacity="0" IsHitTestVisible="False" VerticalAlignment="Center" ColumnDefinitions="Auto,Auto,*">
+                                                <TextBlock x:Name="SignStatus" VerticalAlignment="Center" FontSize="14" MaxLines="1"/>
+                                                <Rectangle Grid.Column="1" Width="1" Height="12" Margin="6,0" VerticalAlignment="Center"
+                                                           Fill="{ThemeResource TextFillColorPrimaryBrush}" Opacity="0.25"/>
+                                                <TextBlock x:Name="SignSummary" Grid.Column="2" VerticalAlignment="Center"
+                                                           FontSize="11" MaxLines="2" Opacity="0.6" TextWrapping="Wrap"/>
+                                            </Grid>
+                                        </Grid>
+                                        <Grid Grid.Row="2" ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                            <Button x:Name="CheckinRefreshButton" Style="{StaticResource CardAction}" Width="30" Height="30"
+                                                    CornerRadius="10" VerticalAlignment="Center" ToolTipService.ToolTip="刷新登录状态"
+                                                    AutomationProperties.Name="刷新登录状态">
+                                                <FontIcon FontSize="14" Glyph="&#xE72C;"/>
+                                            </Button>
+                                            <Button x:Name="CheckinButton" Grid.Column="1" Padding="8,6" HorizontalAlignment="Stretch"
+                                                    Background="{ThemeResource CardButtonBackgroundBrush}" BorderThickness="0" CornerRadius="16">
+                                                <TextBlock x:Name="CheckinButtonText" HorizontalAlignment="Center" Text="立即签到" TextWrapping="NoWrap"/>
+                                            </Button>
+                                        </Grid>
+                                    </Grid>
+                                </Grid>
+                                <Grid x:Name="DailyNoteCard" Grid.Column="1" Margin="12,0,0,0" Translation="0,0,32">
+                                    <Grid.Shadow><ThemeShadow/></Grid.Shadow>
+                                    <Border Background="{ThemeResource Glass}" CornerRadius="8"/>
+                                    <Grid Padding="12" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                          BorderThickness="1" CornerRadius="8" RowDefinitions="Auto,Auto">
+                                        <Grid Margin="0,0,0,10" ColumnDefinitions="*,Auto">
+                                            <TextBlock x:Name="NoteHeading" Style="{StaticResource AccountHeading}" Text="便签"/>
+                                            <Button x:Name="DailyNoteRefreshButton" Grid.Column="1" Style="{StaticResource CardAction}"
+                                                    ToolTipService.ToolTip="刷新便笺" AutomationProperties.Name="刷新便笺">
+                                                <FontIcon x:Name="NoteRefreshGlyph" FontSize="11" Glyph="&#xE72C;"/>
+                                            </Button>
+                                        </Grid>
+                                        <Grid Grid.Row="1" MinHeight="80">
+                                            <TextBlock x:Name="DailyNoteEmptyText" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                       FontSize="13" MaxLines="3" Opacity="0.8" TextTrimming="CharacterEllipsis" TextWrapping="Wrap"/>
+                                            <ItemsRepeater x:Name="DailyNoteDataPanel" Opacity="0" IsHitTestVisible="False" ItemTemplate="{StaticResource NoteItem}">
+                                                <ItemsRepeater.Layout><StackLayout Spacing="8"/></ItemsRepeater.Layout>
+                                            </ItemsRepeater>
+                                        </Grid>
+                                    </Grid>
+                                </Grid>
+                            </Grid>
+                        </StackPanel>
+                        <Border x:Name="QuickBar"
+                            Grid.Column="1"
+                            Width="48"
+                            Margin="0,12,32,0"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Top"
+                            Background="{ThemeResource Glass}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="24"
+                            Translation="0,0,32">
+                            <Border.Shadow>
+                                <ThemeShadow />
+                            </Border.Shadow>
+                            <StackPanel
+                                Padding="0,4"
+                                HorizontalAlignment="Center"
+                                Orientation="Vertical"
+                                Spacing="2">
+                                <StackPanel.Resources>
+                                    <ResourceDictionary>
+                                        <ResourceDictionary.ThemeDictionaries>
+                                            <ResourceDictionary x:Key="Light">
+                                                <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#26FFFFFF" />
+                                                <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#15FFFFFF" />
+                                                <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="Transparent" />
+                                                <SolidColorBrush x:Key="ButtonForegroundDisabled"
+                                                                 Color="{ThemeResource TextFillColorTertiary}" />
+                                                <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="Transparent" />
+                                            </ResourceDictionary>
+                                            <ResourceDictionary x:Key="Default">
+                                                <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#26FFFFFF" />
+                                                <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#15FFFFFF" />
+                                                <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="Transparent" />
+                                                <SolidColorBrush x:Key="ButtonForegroundDisabled"
+                                                                 Color="{ThemeResource TextFillColorTertiary}" />
+                                                <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="Transparent" />
+                                            </ResourceDictionary>
+                                        </ResourceDictionary.ThemeDictionaries>
+                                    </ResourceDictionary>
+                                </StackPanel.Resources>
+                                <Button x:Name="GameJump" Style="{StaticResource SubtleButtonStyle}" Width="42" Height="40" Padding="0"
+                                        CornerRadius="22" ToolTipService.ToolTip="游戏设置" AutomationProperties.Name="游戏设置">
+                                    <FontIcon Glyph="&#xE68A;" FontFamily="{StaticResource FluentIconsFont}" FontSize="20"/>
+                                </Button>
+                                <Button x:Name="BackgroundJump" Style="{StaticResource SubtleButtonStyle}" Width="42" Height="40"
+                                        Padding="0" CornerRadius="22" ToolTipService.ToolTip="更换背景" AutomationProperties.Name="更换背景">
+                                    <FontIcon Glyph="&#xE8B9;" FontSize="18"/>
+                                </Button>
+                                <Button x:Name="LaunchMode" Style="{StaticResource SubtleButtonStyle}" Width="42" Height="40"
+                                        Padding="0" CornerRadius="22" ToolTipService.ToolTip="选择启动方式" AutomationProperties.Name="选择启动方式">
+                                    <FontIcon Glyph="&#xF133;" FontFamily="{StaticResource FluentIconsFont}" FontSize="20"/>
+                                </Button>
+                                <Button x:Name="LayoutJump" Style="{StaticResource SubtleButtonStyle}" Width="42" Height="40"
+                                        Padding="0" CornerRadius="22" ToolTipService.ToolTip="首页布局" AutomationProperties.Name="首页布局">
+                                    <FontIcon Glyph="&#xE8A9;" FontSize="18"/>
+                                </Button>
+                            </StackPanel>
+                        </Border>
+                        <StackPanel
+                            Grid.Column="1"
+                            Margin="0,0,32,105" x:Name="HomeWidgets"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Bottom"
+                            Spacing="12">
+                            <Border
+                                Width="240"
+                                Padding="12"
+                                Background="{ThemeResource Glass}"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Translation="0,0,32"
+                                x:Name="WidgetCard">
+                                <Border.Shadow>
+                                    <ThemeShadow />
+                                </Border.Shadow>
+                                <StackPanel Spacing="8">
+                                    <TextBlock
+                                        VerticalAlignment="Center"
+                                        FontSize="14"
+                                        FontWeight="SemiBold"
+                                        Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                        Opacity="0.9"
+                                        Text="小工具" x:Name="WidgetsTitle" />
+                                    <VariableSizedWrapGrid ItemWidth="42" ItemHeight="42" Orientation="Horizontal" MaximumRowsOrColumns="5">
+                                        <Button x:Name="WidgetWishes" Style="{StaticResource ShortcutStyle}" ToolTipService.ToolTip="祈愿记录" AutomationProperties.Name="祈愿记录">
+                                            <Image Source="ms-appx:///Assets/Widgets/Gacha.png"/>
+                                        </Button>
+                                        <Button x:Name="WidgetNote" Style="{StaticResource ShortcutStyle}" ToolTipService.ToolTip="独立便笺窗口" AutomationProperties.Name="独立便笺窗口">
+                                            <Image Source="ms-appx:///Assets/Widgets/Note.png"/>
+                                        </Button>
+                                        <Button x:Name="WidgetTools" Style="{StaticResource ShortcutStyle}" ToolTipService.ToolTip="工具箱" AutomationProperties.Name="工具箱">
+                                            <FontIcon Glyph="&#xE710;" FontSize="16"/>
+                                        </Button>
+                                    </VariableSizedWrapGrid>
+                                </StackPanel>
+                            </Border>
+                            <Border
+                                Width="240"
+                                Padding="12"
+                                Background="{ThemeResource Glass}"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Translation="0,0,32"
+                                x:Name="PresetCard">
+                                <Border.Shadow>
+                                    <ThemeShadow />
+                                </Border.Shadow>
+                                <StackPanel Spacing="8">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock
+                                            Grid.Column="0"
+                                            VerticalAlignment="Center"
+                                            FontSize="14"
+                                            FontWeight="SemiBold"
+                                            Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                            Opacity="0.9"
+                                            Text="快速预设" x:Name="PresetsTitle" />
+                                        <Button
+                                            Grid.Column="1"
+                                            Width="24"
+                                            Height="24"
+                                            Padding="0"
+                                            Background="{ThemeResource CardButtonBackgroundBrush}"
+                                            BorderThickness="0"
+                                            x:Name="EditPresets" AutomationProperties.Name="管理预设"
+                                            CornerRadius="4"
+                                            ToolTipService.ToolTip="管理预设">
+                                            <FontIcon
+                                                FontSize="11"
+                                                Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                                Glyph="&#xE713;" />
+                                        </Button>
+                                    </Grid>
+                                    <ScrollViewer x:Name="PresetsScroll" MaxHeight="104" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
+                                        <StackPanel x:Name="PinnedPresets" Spacing="0" />
+                                    </ScrollViewer>
+                                    <TextBlock
+                                        Margin="0,8"
+                                        HorizontalAlignment="Center"
+                                        FontSize="12"
+                                        Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                        Opacity="0.6"
+                                        Text="点击右上角选择预设"
+                                        x:Name="EmptyPresets" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                        <Grid
+                            Grid.Column="1"
+                            Margin="0,0,32,32" x:Name="StartGroup"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Bottom"
+                            ColumnDefinitions="Auto,Auto">
+                            <Button
+                                x:Name="PredownloadButton"
+                                Visibility="Collapsed"
+                                Width="40"
+                                Height="40"
+                                Margin="0,0,8,0"
+                                Padding="0"
+                                VerticalAlignment="Center"
+                                AutomationProperties.Name="预下载"
+                                Background="{ThemeResource Glass}"
+                                CornerRadius="20"
+                                ToolTipService.ToolTip="预下载">
+                                <FontIcon x:Name="PredownloadIcon" FontSize="16" Glyph="&#xE896;" />
+                            </Button>
+                            <Button
+                                x:Name="LaunchButton"
+                                Grid.Column="1"
+                                Padding="0"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                CornerRadius="24"
+                                Translation="0,0,48">
+                                <Button.Shadow>
+                                    <ThemeShadow />
+                                </Button.Shadow>
+                                <Grid>
+                                    <Border
+                                        Background="{ThemeResource LaunchButtonBackgroundBrush}"
+                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="24" />
+                                    <Border
+                                        x:Name="LaunchButtonHoverLayer"
+                                        Background="{ThemeResource LaunchButtonHoverBrush}"
+                                        CornerRadius="24"
+                                        Opacity="0"
+                                        IsHitTestVisible="False" />
+                                    <Border
+                                        x:Name="LaunchButtonOverlayBorder"
+                                        CornerRadius="24" />
+                                    <StackPanel
+                                        Padding="36,18"
+                                        Orientation="Horizontal"
+                                        Spacing="12">
+                                        <ProgressRing x:Name="Launching" Visibility="Collapsed" Width="20" Height="20" IsActive="False" />
+                                        <FontIcon x:Name="LaunchGlyph" Glyph="&#xE768;" FontSize="20" Foreground="White" />
+                                        <TextBlock x:Name="LaunchLabel" VerticalAlignment="Center" FontSize="16" FontWeight="SemiBold" Foreground="White"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Button>
+                        </Grid>
+                    </Grid>
+                </ScrollViewer>
+                <Grid x:Name="Workspace" Visibility="Collapsed" ColumnDefinitions="Auto,*">
+                <Grid.RenderTransform><TranslateTransform x:Name="PageTranslation"/></Grid.RenderTransform>
+                <NavigationView x:Name="SettingsNavigationView"
+                                Grid.Column="0"
+                                PaneDisplayMode="Left"
+                                IsSettingsVisible="False"
+                                IsBackButtonVisible="Collapsed"
+                                IsPaneToggleButtonVisible="False"
+                                IsPaneOpen="True"
+                                IsTitleBarAutoPaddingEnabled="False" OpenPaneLength="248" CompactPaneLength="48"
+                                Margin="0,0,0,0"
+                                Width="248" Visibility="Collapsed">
+                    <NavigationView.MenuItems>
+                        <NavigationViewItemHeader Content="个性化" />
+                        <NavigationViewItem Content="外观与语言" Tag="外观与语言">
+                            <NavigationViewItem.Icon>
+                                <FontIcon Glyph="&#xF592;"
+                                          FontFamily="{StaticResource FluentIconsFont}"
+                                          RenderTransformOrigin="0.5,0.5">
+                                    <FontIcon.RenderTransform>
+                                        <ScaleTransform ScaleX="1.25" ScaleY="1.25" />
+                                    </FontIcon.RenderTransform>
+                                </FontIcon>
+                            </NavigationViewItem.Icon>
+                        </NavigationViewItem>
+                        <NavigationViewItem Content="首页布局" Tag="首页布局">
+                            <NavigationViewItem.Icon>
+                                <FontIcon Glyph="&#xF133;"
+                                          FontFamily="{StaticResource FluentIconsFont}"
+                                          RenderTransformOrigin="0.5,0.5">
+                                    <FontIcon.RenderTransform>
+                                        <ScaleTransform ScaleX="1.25" ScaleY="1.25" />
+                                    </FontIcon.RenderTransform>
+                                </FontIcon>
+                            </NavigationViewItem.Icon>
+                        </NavigationViewItem>
+                        <NavigationViewItem Content="首页快捷操作" Tag="首页快捷操作">
+                            <NavigationViewItem.Icon>
+                                <FontIcon Glyph="&#xE6C4;"
+                                          FontFamily="{StaticResource FluentIconsFont}"
+                                          RenderTransformOrigin="0.5,0.5">
+                                    <FontIcon.RenderTransform>
+                                        <ScaleTransform ScaleX="1.25" ScaleY="1.25" />
+                                    </FontIcon.RenderTransform>
+                                </FontIcon>
+                            </NavigationViewItem.Icon>
+                        </NavigationViewItem>
+                        <NavigationViewItem Content="签到和实时便笺" Tag="签到和实时便笺">
+                            <NavigationViewItem.Icon>
+                                <FontIcon Glyph="&#xF56B;"
+                                          FontFamily="{StaticResource FluentIconsFont}"
+                                          RenderTransformOrigin="0.5,0.5">
+                                    <FontIcon.RenderTransform>
+                                        <ScaleTransform ScaleX="1.25" ScaleY="1.25" />
+                                    </FontIcon.RenderTransform>
+                                </FontIcon>
+                            </NavigationViewItem.Icon>
+                        </NavigationViewItem>
+                        <NavigationViewItem Content="侧栏" Tag="侧栏">
+                            <NavigationViewItem.Icon>
+                                <FontIcon Glyph="&#xF7E4;"
+                                          FontFamily="{StaticResource FluentIconsFont}"
+                                          RenderTransformOrigin="0.5,0.5">
+                                    <FontIcon.RenderTransform>
+                                        <ScaleTransform ScaleX="1.25" ScaleY="1.25" />
+                                    </FontIcon.RenderTransform>
+                                </FontIcon>
+                            </NavigationViewItem.Icon>
+                        </NavigationViewItem>
+                        <NavigationViewItem Content="侧栏入口" Tag="侧栏入口" Icon="List"/>
+                        <NavigationViewItem Content="便笺项目" Tag="便笺项目 · 下次刷新时应用" Icon="Edit"/>
+                        <NavigationViewItem Content="背景" Tag="背景">
+                            <NavigationViewItem.Icon>
+                                <FontIcon Glyph="&#xE725;"
+                                          FontFamily="{StaticResource FluentIconsFont}"
+                                          RenderTransformOrigin="0.5,0.5">
+                                    <FontIcon.RenderTransform>
+                                        <ScaleTransform ScaleX="1.25" ScaleY="1.25" />
+                                    </FontIcon.RenderTransform>
+                                </FontIcon>
+                            </NavigationViewItem.Icon>
+                        </NavigationViewItem>
+                        <NavigationViewItem Content="启动按钮" Tag="启动按钮">
+                            <NavigationViewItem.Icon>
+                                <FontIcon Glyph="&#xF8FA;"
+                                          FontFamily="{StaticResource FluentIconsFont}"
+                                          RenderTransformOrigin="0.5,0.5">
+                                    <FontIcon.RenderTransform>
+                                        <ScaleTransform ScaleX="1.25" ScaleY="1.25" />
+                                    </FontIcon.RenderTransform>
+                                </FontIcon>
+                            </NavigationViewItem.Icon>
+                        </NavigationViewItem>
+                        <NavigationViewItemHeader Content="游戏" />
+                        <NavigationViewItem Content="启动参数" Tag="启动参数">
+                            <NavigationViewItem.Icon>
+                                <FontIcon Glyph="&#xF677;"
+                                          FontFamily="{StaticResource FluentIconsFont}"
+                                          RenderTransformOrigin="0.5,0.5">
+                                    <FontIcon.RenderTransform>
+                                        <ScaleTransform ScaleX="1.25" ScaleY="1.25" />
+                                    </FontIcon.RenderTransform>
+                                </FontIcon>
+                            </NavigationViewItem.Icon>
+                        </NavigationViewItem>
+                        <NavigationViewItem Content="快捷调帧" Tag="快捷调帧">
+                            <NavigationViewItem.Icon>
+                                <FontIcon Glyph="&#xF4B8;"
+                                          FontFamily="{StaticResource FluentIconsFont}"
+                                          RenderTransformOrigin="0.5,0.5">
+                                    <FontIcon.RenderTransform>
+                                        <ScaleTransform ScaleX="1.25" ScaleY="1.25" />
+                                    </FontIcon.RenderTransform>
+                                </FontIcon>
+                            </NavigationViewItem.Icon>
+                        </NavigationViewItem>
+                        <NavigationViewItem Content="米游社" Tag="米游社">
+                            <NavigationViewItem.Icon>
+                                <FontIcon Glyph="&#xF21C;"
+                                          FontFamily="{StaticResource FluentIconsFont}"
+                                          RenderTransformOrigin="0.5,0.5">
+                                    <FontIcon.RenderTransform>
+                                        <ScaleTransform ScaleX="1.25" ScaleY="1.25" />
+                                    </FontIcon.RenderTransform>
+                                </FontIcon>
+                            </NavigationViewItem.Icon>
+                        </NavigationViewItem>
+                        <NavigationViewItemHeader Content="应用" />
+                        <NavigationViewItem Content="启动与托盘" Tag="启动与托盘">
+                            <NavigationViewItem.Icon>
+                                <FontIcon Glyph="&#xF8B5;"
+                                          FontFamily="{StaticResource FluentIconsFont}"
+                                          RenderTransformOrigin="0.5,0.5">
+                                    <FontIcon.RenderTransform>
+                                        <ScaleTransform ScaleX="1.25" ScaleY="1.25" />
+                                    </FontIcon.RenderTransform>
+                                </FontIcon>
+                            </NavigationViewItem.Icon>
+                        </NavigationViewItem>
+                        <NavigationViewItem Content="系统资源" Tag="系统资源">
+                            <NavigationViewItem.Icon>
+                                <FontIcon Glyph="&#xF6A9;"
+                                          FontFamily="{StaticResource FluentIconsFont}"
+                                          RenderTransformOrigin="0.5,0.5">
+                                    <FontIcon.RenderTransform>
+                                        <ScaleTransform ScaleX="1.25" ScaleY="1.25" />
+                                    </FontIcon.RenderTransform>
+                                </FontIcon>
+                            </NavigationViewItem.Icon>
+                        </NavigationViewItem>
+                        <NavigationViewItem Content="本地存储" Tag="本地存储">
+                            <NavigationViewItem.Icon>
+                                <FontIcon Glyph="&#xF418;"
+                                          FontFamily="{StaticResource FluentIconsFont}"
+                                          RenderTransformOrigin="0.5,0.5">
+                                    <FontIcon.RenderTransform>
+                                        <ScaleTransform ScaleX="1.25" ScaleY="1.25" />
+                                    </FontIcon.RenderTransform>
+                                </FontIcon>
+                            </NavigationViewItem.Icon>
+                        </NavigationViewItem>
+                        <NavigationViewItemHeader Content="关于" />
+                        <NavigationViewItem Content="原神英灵殿" Tag="原神英灵殿">
+                            <NavigationViewItem.Icon>
+                                <ImageIcon Source="{StaticResource AppEmblem}" RenderTransformOrigin="0.5,0.5">
+                                    <ImageIcon.RenderTransform>
+                                        <ScaleTransform ScaleX="1.5" ScaleY="1.5" />
+                                    </ImageIcon.RenderTransform>
+                                </ImageIcon>
+                            </NavigationViewItem.Icon>
+                        </NavigationViewItem>
+                        <NavigationViewItem Content="本机 MCP" Tag="本机 MCP">
+                            <NavigationViewItem.Icon>
+                                <FontIcon Glyph="&#xE999;"
+                                          FontFamily="{StaticResource FluentIconsFont}"
+                                          RenderTransformOrigin="0.5,0.5">
+                                    <FontIcon.RenderTransform>
+                                        <ScaleTransform ScaleX="1.25" ScaleY="1.25" />
+                                    </FontIcon.RenderTransform>
+                                </FontIcon>
+                            </NavigationViewItem.Icon>
+                        </NavigationViewItem>
+                    </NavigationView.MenuItems>
+                </NavigationView>
+                    <Grid x:Name="ContentHost" Grid.Column="1" RowDefinitions="Auto,Auto,*" Margin="32,24,32,24">
+                        <Grid x:Name="PageHead" ColumnDefinitions="Auto,*" ColumnSpacing="22" Margin="0,0,6,16">
+                            <TextBlock x:Name="Heading" Style="{StaticResource TitleTextBlockStyle}" VerticalAlignment="Center"/>
+                            <local:ActionRows x:Name="Tabs" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        </Grid>
+                        <StackPanel Grid.Row="1">
+                            <StackPanel x:Name="Toolbar"/>
+                            <Grid x:Name="PluginCommands" Visibility="Collapsed" ColumnDefinitions="Auto,*" Margin="0,0,6,12">
+                                <ContentControl x:Name="PluginActions" VerticalAlignment="Center"/>
+                                <CommandBar Grid.Column="1" DefaultLabelPosition="Right" Background="Transparent" IsOpen="False">
+                                    <AppBarElementContainer Margin="4,0,8,0" VerticalAlignment="Center">
+                                        <Border CornerRadius="8"
+                                                Padding="3"
+                                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                                BorderThickness="1"
+                                                VerticalAlignment="Center">
+                                            <StackPanel Orientation="Horizontal" Spacing="2">
+                                                <ToggleButton x:Name="ListViewModeButton"
+                                                              IsChecked="True"
+                                                              Padding="8,4"
+                                                              MinWidth="0"
+                                                              Background="Transparent"
+                                                              BorderThickness="0"
+                                                              AutomationProperties.Name="列表视图"
+                                                              ToolTipService.ToolTip="列表视图">
+                                                    <FontIcon Glyph="&#xE8FD;" FontSize="15" />
+                                                </ToggleButton>
+                                                <ToggleButton x:Name="GridViewModeButton"
+                                                              Padding="8,4"
+                                                              MinWidth="0"
+                                                              Background="Transparent"
+                                                              BorderThickness="0"
+                                                              AutomationProperties.Name="网格视图"
+                                                              ToolTipService.ToolTip="网格视图">
+                                                    <FontIcon Glyph="&#xE80A;" FontSize="15" />
+                                                </ToggleButton>
+                                            </StackPanel>
+                                        </Border>
+                                    </AppBarElementContainer>
+                                    <AppBarButton x:Name="RefreshPlugins" Icon="Refresh" Label="刷新" LabelPosition="Collapsed" ToolTipService.ToolTip="刷新" />
+                                    <AppBarButton x:Name="SortPlugins" Icon="Sort" Label="排序" LabelPosition="Collapsed" ToolTipService.ToolTip="排序">
+                                        <AppBarButton.Flyout>
+                                            <MenuFlyout>
+                                                <MenuFlyoutItem x:Name="SortNames" Text="按名称排序" />
+                                                <MenuFlyoutItem x:Name="SortStatus" Text="按启用状态排序" />
+                                                <MenuFlyoutItem x:Name="SortSize" Text="按文件大小排序" />
+                                                <MenuFlyoutItem x:Name="SortDate" Text="按修改时间排序" />
+                                            </MenuFlyout>
+                                        </AppBarButton.Flyout>
+                                    </AppBarButton>
+                                    <CommandBar.SecondaryCommands>
+                                        <AppBarButton x:Name="EnableAll" Label="全部启用" />
+                                        <AppBarButton x:Name="DisableAll" Label="全部禁用" />
+                                    </CommandBar.SecondaryCommands>
+                                </CommandBar>
+                            </Grid>
+                        </StackPanel>
+                        <ScrollViewer x:Name="Scroll" Grid.Row="2" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled"
+                                      HorizontalContentAlignment="Stretch">
+                            <StackPanel x:Name="Body" Spacing="16" Margin="0,0,6,8"/>
+                        </ScrollViewer>
+                    </Grid>
+                </Grid>
+                <Border x:Name="Feedback" Grid.Row="1" Visibility="Collapsed" Style="{StaticResource PanelStyle}"
+                        Margin="24,0,28,16" Padding="12,8" CornerRadius="10">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                        <StackPanel VerticalAlignment="Center" Spacing="6">
+                            <ProgressBar x:Name="Bar" Visibility="Collapsed"/>
+                            <TextBlock x:Name="Status" TextWrapping="Wrap" MaxLines="3" IsTextSelectionEnabled="True" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <Button x:Name="Cancel" Content="取消任务" Visibility="Collapsed" Grid.Column="1"/>
+                        <Button x:Name="Dismiss" Style="{StaticResource SubtleButtonStyle}" Padding="8" Grid.Column="2" AutomationProperties.Name="关闭提示">
+                            <FontIcon Glyph="&#xE711;" FontSize="12"/>
+                        </Button>
+                    </Grid>
+                </Border>
+            </Grid>
+        </NavigationView>
+        <Grid Height="40" VerticalAlignment="Top" Margin="80,0,0,0" x:Name="TitleStrip" ColumnDefinitions="*,Auto,Auto">
+            <Grid x:Name="DragSurface" Background="Transparent"/>
+            <Border HorizontalAlignment="Left"
+                    VerticalAlignment="Center"
+                    IsHitTestVisible="False"
+                    CornerRadius="8"
+                    Padding="8,4,12,4"
+                    Background="{ThemeResource Glass}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1">
+
+                <StackPanel Orientation="Horizontal" Spacing="0">
+                    <Image Source="{StaticResource AppEmblem}" helpers:ImageFadeInHelper.IsFadeInEnabled="False" Width="20" Height="20" Margin="0,0,8,0" />
+                    <TextBlock x:Name="TitleBarText"
+                               Text="原神英灵殿"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               VerticalAlignment="Center"
+                               Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                    <TextBlock x:Name="VersionText"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               VerticalAlignment="Center"
+                               Margin="8,0,0,0"
+                               Opacity="0.72"
+                                />
+                </StackPanel>
+            </Border>
+
+            <Button x:Name="HideToTray"
+                    Grid.Column="1"
+                    Width="46"
+                    Height="32"
+                    Padding="0"
+                    CornerRadius="0"
+                    VerticalAlignment="Top"
+                    HorizontalContentAlignment="Center"
+                    VerticalContentAlignment="Center"
+                    Style="{StaticResource SubtleButtonStyle}"
+                    AutomationProperties.Name="收进托盘"
+                    ToolTipService.ToolTip="收进托盘"
+                    >
+                <PathIcon Data="F0 M0,0 H12 L6,8 Z M2,1 H10 L6,6.333 Z" />
+            </Button>
+            <Border x:Name="CaptionSpace" Grid.Column="2" Width="140"/>
+        </Grid>
+    </Grid>
+</Window>
