@@ -86,21 +86,21 @@ internal sealed partial class CommunityClient(HttpClient http)
     private const string Webstatic = "https://webstatic.mihoyo.com";
     private const string GameAgent = "Mozilla/5.0 (Linux; Android 12; Unspecified Device) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/103.0.5060.129 Mobile Safari/537.36 miHoYoBBS/";
 
-    private static string GameDs()
+    private static string GameDs(bool userInfo)
     {
         long t = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        var r = RandomNumberGenerator.GetString("abcdefghijklmnopqrstuvwxyz0123456789",6);
-        var input = $"salt=G1ktdwFL4IyGkHuuWSmz0wUe9Db9scyK&t={t}&r={r}";
+        var r = userInfo ? RandomNumberGenerator.GetInt32(100000,200000).ToString(System.Globalization.CultureInfo.InvariantCulture)
+            : RandomNumberGenerator.GetString("abcdefghijklmnopqrstuvwxyz0123456789",6);
+        var salt = userInfo ? "xV8v4Qu54lUKrEYFZkJhB8cuoh9NXmz9" : "G1ktdwFL4IyGkHuuWSmz0wUe9Db9scyK";
+        var input = $"salt={salt}&t={t}&r={r}";
         return $"{t},{r}," + Convert.ToHexString(MD5.HashData(Encoding.UTF8.GetBytes(input))).ToLowerInvariant();
     }
 
-    private async Task<JsonElement> Request(Session session, string url, string? body = null, SignGame? game=null,
-        bool renew = true)
+    private static void ApplyWebHeaders(HttpRequestMessage request, Session session, SignGame? game = null, bool userInfo = false)
     {
-        using var request = new HttpRequestMessage(body == null ? HttpMethod.Get : HttpMethod.Post, url);
         var headers = request.Headers;
         headers.Add("Cookie",session.Cookie);
-        headers.Add("DS",GameDs());
+        headers.Add("DS",GameDs(userInfo));
         headers.Add("x-rpc-device_id",session.DeviceId);
         headers.Add("x-rpc-client_type","5");
         headers.Add("x-rpc-app_version","2.93.1");
@@ -111,6 +111,13 @@ internal sealed partial class CommunityClient(HttpClient http)
         string origin = game?.Referer == null ? "https://act.mihoyo.com" : Webstatic;
         headers.Add("Origin",origin);
         headers.Referrer = new Uri(game?.Referer==null ? origin + "/" : $"{origin}/bbs/event/signin/{game.Referer}/index.html?act_id={game.Activity}");
+    }
+
+    private async Task<JsonElement> Request(Session session, string url, string? body = null, SignGame? game=null,
+        bool renew = true)
+    {
+        using var request = new HttpRequestMessage(body == null ? HttpMethod.Get : HttpMethod.Post, url);
+        ApplyWebHeaders(request,session,game);
         if (body != null) request.Content = new StringContent(body,Encoding.UTF8,"application/json");
         bool makeUp = url.EndsWith("/resign",StringComparison.Ordinal);
         var reply = await SendAsync(request,makeUp ? "补签" : url.Contains("/resign_info?") ? "查询补签次数" :

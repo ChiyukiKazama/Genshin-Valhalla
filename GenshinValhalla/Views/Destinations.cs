@@ -64,7 +64,7 @@ public sealed partial class MainWindow
         var host=accountStats.Children;
         host.Clear();
         var icon=Icon("\uE90A");
-        icon.Foreground=(Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
+        icon.Style=StyleFor("AccentIconStyle");
         var heading=Line(8,icon,Strong(LocalText.Label("实时便笺")));
         host.Add(lastNote==null ? heading : Pair(heading,Muted(lastNote.Updated.LocalDateTime.ToString("g"))));
         if (lastNote==null)
@@ -91,6 +91,40 @@ public sealed partial class MainWindow
         var grid=Columns(3,items);
         grid.ColumnSpacing=grid.RowSpacing=8;
         host.Add(grid);
+    }
+
+    private Grid AccountDetails(Session user)
+    {
+        var details=Stack(6,Muted(user.Current==null ? "未绑定原神角色" : $"UID  {user.Current.Uid}"),
+            Muted($"{accounts.Count} 个账号 · {user.Roles.Length} 个原神角色"));
+        details.VerticalAlignment=VerticalAlignment.Center;
+        var title="MiyousheQr_Title".GetLocalized();
+        var scan=Click(title,OpenScreenQr);
+        scan.ContentTemplate=(DataTemplate)Root.Resources["ScreenQrButtonContent"];
+        scan.MinWidth=144;
+        scan.MinHeight=40;
+        scan.Padding=new Thickness(14,8,14,8);
+        scan.HorizontalAlignment=HorizontalAlignment.Right;
+        scan.HorizontalContentAlignment=HorizontalAlignment.Center;
+        scan.VerticalAlignment=VerticalAlignment.Center;
+        AutomationProperties.SetName(scan,title);
+
+        var row=Pair(details,scan);
+        row.RowDefinitions.Add(new RowDefinition { Height=GridLength.Auto });
+        row.RowDefinitions.Add(new RowDefinition { Height=GridLength.Auto });
+        var available=new Windows.Foundation.Size(double.PositiveInfinity,double.PositiveInfinity);
+        details.Measure(available);
+        scan.Measure(available);
+        double required=details.DesiredSize.Width+12+scan.DesiredSize.Width;
+        row.SizeChanged+=(_,e)=>
+        {
+            bool stack=e.NewSize.Width<required;
+            row.RowSpacing=stack ? 8 : 0;
+            row.ColumnSpacing=stack ? 0 : 12;
+            Grid.SetColumn(scan,stack ? 0 : 1);
+            Grid.SetRow(scan,stack ? 1 : 0);
+        };
+        return row;
     }
 
     private void AccountsPage()
@@ -127,11 +161,12 @@ public sealed partial class MainWindow
             return button;
         }
 
-        var avatar=new PersonPicture {Width=84,Height=84,DisplayName=session.Current?.Nickname ?? ""};
+        if (!avatarChecked) _=RefreshPortraitAsync(true,loadCache:AccountAvatar.ProfilePicture==null);
+        var avatar=AccountPortrait(session);
         var name=Strong(session.Current?.Nickname ?? session.Display,20);
         name.MaxLines=1;
-        var identity=Stack(8,name,Muted(session.Current==null ? "未绑定原神角色" : $"UID  {session.Current.Uid}"),
-            Muted($"{accounts.Count} 个账号 · {session.Roles.Length} 个原神角色"));
+        var refresh=GlyphButton("Avatar_Sync".GetLocalized(),"\uE72C",()=>RefreshPortraitAsync(true,manual:true),30);
+        var identity=Stack(8,Pair(name,refresh),AccountDetails(session));
         identity.VerticalAlignment=VerticalAlignment.Center;
         var heading=Pair(avatar,identity,true);
         heading.ColumnSpacing=16;

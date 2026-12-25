@@ -121,7 +121,7 @@ public sealed class SpeedGraph : Control
         SetSpeed(0, 0);
     }
 
-    public void NormalGraph() => VisualStateManager.GoToState(this, "Normal", false);
+    public void NormalGraph() => VisualStateManager.GoToState(this, "Normal", true);
 
     public void PauseGraph() => VisualStateManager.GoToState(this, "Pause", false);
 

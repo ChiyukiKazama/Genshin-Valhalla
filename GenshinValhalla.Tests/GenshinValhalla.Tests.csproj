@@ -8,8 +8,14 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../GenshinValhalla/Helpers/AccentPalette.cs" Link="Helpers/AccentPalette.cs" />
     <Compile Include="../GenshinValhalla/Services/Mcp/*.cs" Link="Mcp/%(Filename)%(Extension)" />
     <Compile Include="../GenshinValhalla/Services/Miyoushe/*.cs" Link="Miyoushe/%(Filename)%(Extension)" />
+    <Compile Include="../GenshinValhalla/Services/Qr/*.cs" Link="Qr/%(Filename)%(Extension)" />
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
+    <PackageReference Include="System.Drawing.Common" Version="9.0.17" />
+    <PackageReference Include="ZXing.Net" Version="0.16.11" />
+    <PackageReference Include="QRCoder" Version="1.8.0" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
     <PackageReference Include="xunit" Version="2.9.2" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" PrivateAssets="all" />

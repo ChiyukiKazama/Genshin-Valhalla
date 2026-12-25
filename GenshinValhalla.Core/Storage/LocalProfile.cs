@@ -34,7 +34,9 @@ public sealed class LocalProfile
     public int Theme { get; set; }
     public int Backdrop { get; set; } = 1;
     public string Background { get; set; } = "";
-    public string LaunchColor { get; set; } = "";
+    [JsonPropertyName("LaunchColor")] // Reuse the existing color preference.
+    public string AccentColor { get; set; } = "";
+    public bool ShowAvatarPendant { get; set; }
     public int Opacity { get; set; } = 25;
     public bool WideSidebar { get; set; }
     public bool PlainHome { get; set; }

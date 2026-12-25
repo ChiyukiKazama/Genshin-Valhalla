@@ -50,6 +50,7 @@ public sealed partial class MainWindow : Window
         GameLaunch.RefreshConvertedPath(profile);
         GameExeManager.CustomPath = profile.GamePath;
         LocalText.SetLanguage(profile.Language);
+        ConfigureAccent();
         RestoreWindow();
         Tray.LeftClickCommand = new RelayCommand(ShowMain);
         Tray.RightClickCommand = new RelayCommand(ShowMain);
@@ -68,6 +69,10 @@ public sealed partial class MainWindow : Window
         };
         Closed += (_,_) =>
         {
+            IsExiting = true;
+            systemColors.ColorValuesChanged -= SystemColorChanged;
+            screenQrWindow?.Close();
+            avatarRequest?.Cancel();
             maintenanceWindow?.Close();
             startupVersionCheck?.Cancel();
             if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Restored })

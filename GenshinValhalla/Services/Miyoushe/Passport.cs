@@ -17,7 +17,7 @@ internal sealed partial class CommunityClient
     private static string PassportCookie(PassportSession passport) =>
         $"stuid={passport.Account};stoken={passport.Token};mid={passport.Mid}";
 
-    private static string AppDs(string salt, string body, bool numeric, string query = "")
+    internal static string AppDs(string salt, string body, bool numeric, string query = "")
     {
         long t = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         var r = numeric ? Random.Shared.Next(100001,200000).ToString() : RandomNumberGenerator.GetString("abcdefghijklmnopqrstuvwxyz0123456789",6);

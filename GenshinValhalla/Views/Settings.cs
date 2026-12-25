@@ -130,8 +130,7 @@ public sealed partial class MainWindow
     {
         FitSettingsPane();
         var search=SettingsSearch();
-        var bar=new Border { Width=4,Height=24,CornerRadius=new CornerRadius(2),
-            Background=(Brush)Application.Current.Resources["AccentFillColorDefaultBrush"] };
+        var bar=new Border { Width=4,Height=24,CornerRadius=new CornerRadius(2),Style=StyleFor("AccentBarStyle") };
         var title=new TextBlock { Text=LocalText.Label("设置中心"),Style=(Style)Application.Current.Resources["TitleTextBlockStyle"] };
         var top=Pair(Line(12,bar,title),search);
         top.SizeChanged+=(_,e)=>search.Width=Math.Clamp(e.NewSize.Width-153,124,320);
@@ -145,6 +144,7 @@ public sealed partial class MainWindow
         FpsPage();
         Card("米游社",
             Setting("米游社账号",ButtonFor("管理账号",AccountMenu),"登录、切换角色或退出账号。","\uE8FC"),
+            SwitchRow("Account_SyncAvatarPendant".GetLocalized(),"",profile.ShowAvatarPendant,SetPendant,"\uE77B"),
             Setting("签到项目",ButtonFor("选择项目",CheckinOptions),"为当前账号选择游戏和社区。","\uF21C"),
             SwitchRow("批量签到","仅包括在账号设置中勾选的账号。",profile.BatchCheckin,v=>profile.BatchCheckin=v,"\uEC92"),
             SwitchRow("启动时自动签到","已登录时按所选项目执行一次。",profile.AutoCheckin,v=>profile.AutoCheckin=v,"\uF0A8"),
@@ -224,18 +224,13 @@ public sealed partial class MainWindow
         ["合并更新 · 提前合并 · 强制合并"]=(1,0),
         ["游戏路径 · 版本管理 · 预下载 · 修复 · 更新"]=(1,0),
         ["桌面快捷方式"]=(7,0),
-        ["游戏账号 · 切换账号"]=(1,2),
+        ["游戏账号 · 切换账号"]=(1,2),["识屏扫码 · 同步米游社头像"]=(6,0),
         ["切换服务器 · 转服 · 渠道"]=(1,0),["安装 · 清理分块缓存"]=(1,3),
         ["主插件 · 快捷键 · UID · 每日委托 · 锻造 · 树脂奖励 · 手柄"]=(5,0),
         ["配置预设 · 游戏画质 · 快速预设"]=(5,0),["FPS · 热键"]=(4,5),
         ["祈愿记录 · UIGF · 抽卡"]=(3,1),
         ["系统诊断"]=(3,2),["每日游戏时长"]=(3,3)
     };
-
-    private Windows.UI.Color LaunchColor => profile.LaunchColor.Length==6 &&
-        uint.TryParse(profile.LaunchColor,System.Globalization.NumberStyles.HexNumber,null,out var rgb)
-        ? Windows.UI.Color.FromArgb(255,(byte)(rgb>>16),(byte)(rgb>>8),(byte)rgb)
-        : Windows.UI.Color.FromArgb(255,0,120,215);
 
     private async Task ChangeLocation(bool cache)
     {
@@ -332,6 +327,7 @@ public sealed partial class MainWindow
         }
         var appearance=Stack(0,Setting("应用主题",new Grid(),"选择启动器的浅色或深色外观。","\uE452"),themes);
         Card("外观与语言",appearance,
+            Setting("主题强调色",AccentPicker(),"用于启动按钮、选中项和开关等控件。","\uF595"),
             Setting("窗口材质",Choice("",["关闭","云母","亚克力"],profile.Backdrop,i=>{profile.Backdrop=i; ApplyLook();}),
                 "控制窗口背景的透明效果。","\uEF26"),
             Setting("维护与界面语言",Choice("",names,Array.IndexOf(languages,profile.Language),i=>
@@ -351,18 +347,6 @@ public sealed partial class MainWindow
             ("纯色",()=>Guard(()=>SetBackground("",true))));
         Card("背景",Setting("背景来源",background,label,"\uF488"),
             Setting("自定义背景不透明度",alpha,"选择本地文件后可调整。","\uF2BD"));
-        var color=SplitAction("选择颜色",async ()=>
-        {
-            var picker=new ColorPicker { Color=LaunchColor,IsAlphaEnabled=false };
-            if (await Dialog("启动按钮颜色",new ScrollViewer {Content=picker,MaxHeight=390},"保存"))
-            {
-                profile.LaunchColor=$"{picker.Color.R:X2}{picker.Color.G:X2}{picker.Color.B:X2}";
-                Save();
-                Render();
-            }
-        },("恢复默认颜色",()=>Guard(()=>{ profile.LaunchColor=""; Save(); Render(); })));
-        color.Content=Line(8,new Border {Background=new SolidColorBrush(LaunchColor), Width=18, Height=18, CornerRadius=new CornerRadius(9)},Text("选择颜色"));
-        Card("启动按钮",Setting("启动按钮颜色",color,$"#{LaunchColor.R:X2}{LaunchColor.G:X2}{LaunchColor.B:X2}","\uF595"));
     }
 
     private void SetBackground(string path,bool plain=false)

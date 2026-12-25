@@ -28,7 +28,7 @@ internal sealed partial class CommunityClient
         return values;
     }
 
-    private static bool HasAppSession(Session session) =>
+    internal static bool HasAppSession(Session session) =>
         session.Passport is { Account.Length: >0, Token.Length: >0, Mid.Length: >0 } p &&
         p.Account == session.WebIdentity;
 

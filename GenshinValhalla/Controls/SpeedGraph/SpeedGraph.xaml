@@ -6,9 +6,10 @@
     xmlns:controls="using:GenshinValhalla.Controls"
     xmlns:win2d="using:Microsoft.Graphics.Canvas.UI.Xaml">
 
+    <SolidColorBrush x:Key="SpeedGraphLineBrush" Color="{ThemeResource SystemAccentColor}" />
     <LinearGradientBrush x:Key="SpeedGraphBrush" StartPoint="0,1" EndPoint="0,0">
-        <GradientStop Offset="0" Color="#108caeff" />
-        <GradientStop Offset="1" Color="#e08caeff" />
+        <GradientStop Offset="0" Color="{ThemeResource SystemAccentColor}" />
+        <GradientStop Offset="1" Color="{ThemeResource SystemAccentColor}" />
     </LinearGradientBrush>
 
     <Style TargetType="controls:SpeedGraph">
@@ -18,20 +19,11 @@
                     <Grid>
                         <VisualStateManager.VisualStateGroups>
                             <VisualStateGroup x:Name="States">
+                                <VisualStateGroup.Transitions>
+                                    <VisualTransition To="Normal" GeneratedDuration="0:0:0.3"/>
+                                </VisualStateGroup.Transitions>
                                 <VisualState x:Name="Normal">
                                     <Storyboard>
-                                        <ColorAnimation EnableDependentAnimation="True"
-                                                        Storyboard.TargetName="PART_Shape"
-                                                        Storyboard.TargetProperty="(Shape.Fill).(LinearGradientBrush.GradientStops)[0].(GradientStop.Color)"
-                                                        To="#108caeff" Duration="0:0:0.3" />
-                                        <ColorAnimation EnableDependentAnimation="True"
-                                                        Storyboard.TargetName="PART_Shape"
-                                                        Storyboard.TargetProperty="(Shape.Fill).(LinearGradientBrush.GradientStops)[1].(GradientStop.Color)"
-                                                        To="#e08caeff" Duration="0:0:0.3" />
-                                        <ColorAnimation EnableDependentAnimation="True"
-                                                        Storyboard.TargetName="PART_SpeedLine"
-                                                        Storyboard.TargetProperty="(Shape.Stroke).(SolidColorBrush.Color)"
-                                                        To="#CC8CAEFF" Duration="0:0:0.3" />
                                         <DoubleAnimation Storyboard.TargetName="PART_AverageSpeedLine"
                                                          Storyboard.TargetProperty="Opacity" To="0.3"
                                                          Duration="0:0:0.3" />
@@ -41,19 +33,18 @@
                                 </VisualState>
 
                                 <VisualState x:Name="Pause">
+                                    <VisualState.Setters>
+                                        <Setter Target="PART_Shape.Fill">
+                                            <Setter.Value>
+                                                <LinearGradientBrush StartPoint="0,1" EndPoint="0,0">
+                                                    <GradientStop Offset="0" Color="#10e0e020"/>
+                                                    <GradientStop Offset="1" Color="#e0ffff00"/>
+                                                </LinearGradientBrush>
+                                            </Setter.Value>
+                                        </Setter>
+                                        <Setter Target="PART_SpeedLine.Stroke" Value="#CCFFE000"/>
+                                    </VisualState.Setters>
                                     <Storyboard>
-                                        <ColorAnimation EnableDependentAnimation="True"
-                                                        Storyboard.TargetName="PART_Shape"
-                                                        Storyboard.TargetProperty="(Shape.Fill).(LinearGradientBrush.GradientStops)[0].(GradientStop.Color)"
-                                                        To="#10e0e020" Duration="0:0:0.3" />
-                                        <ColorAnimation EnableDependentAnimation="True"
-                                                        Storyboard.TargetName="PART_Shape"
-                                                        Storyboard.TargetProperty="(Shape.Fill).(LinearGradientBrush.GradientStops)[1].(GradientStop.Color)"
-                                                        To="#e0ffff00" Duration="0:0:0.3" />
-                                        <ColorAnimation EnableDependentAnimation="True"
-                                                        Storyboard.TargetName="PART_SpeedLine"
-                                                        Storyboard.TargetProperty="(Shape.Stroke).(SolidColorBrush.Color)"
-                                                        To="#CCFFE000" Duration="0:0:0.3" />
                                         <DoubleAnimation Storyboard.TargetName="PART_AverageSpeedLine"
                                                          Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.3" />
                                         <DoubleAnimation Storyboard.TargetName="PART_AverageSpeedText"
@@ -62,19 +53,18 @@
                                 </VisualState>
 
                                 <VisualState x:Name="Error">
+                                    <VisualState.Setters>
+                                        <Setter Target="PART_Shape.Fill">
+                                            <Setter.Value>
+                                                <LinearGradientBrush StartPoint="0,1" EndPoint="0,0">
+                                                    <GradientStop Offset="0" Color="#10b01010"/>
+                                                    <GradientStop Offset="1" Color="#e0ff1010"/>
+                                                </LinearGradientBrush>
+                                            </Setter.Value>
+                                        </Setter>
+                                        <Setter Target="PART_SpeedLine.Stroke" Value="#CCFF5050"/>
+                                    </VisualState.Setters>
                                     <Storyboard>
-                                        <ColorAnimation EnableDependentAnimation="True"
-                                                        Storyboard.TargetName="PART_Shape"
-                                                        Storyboard.TargetProperty="(Shape.Fill).(LinearGradientBrush.GradientStops)[0].(GradientStop.Color)"
-                                                        To="#10b01010" Duration="0:0:0.3" />
-                                        <ColorAnimation EnableDependentAnimation="True"
-                                                        Storyboard.TargetName="PART_Shape"
-                                                        Storyboard.TargetProperty="(Shape.Fill).(LinearGradientBrush.GradientStops)[1].(GradientStop.Color)"
-                                                        To="#e0ff1010" Duration="0:0:0.3" />
-                                        <ColorAnimation EnableDependentAnimation="True"
-                                                        Storyboard.TargetName="PART_SpeedLine"
-                                                        Storyboard.TargetProperty="(Shape.Stroke).(SolidColorBrush.Color)"
-                                                        To="#CCFF5050" Duration="0:0:0.3" />
                                         <DoubleAnimation Storyboard.TargetName="PART_AverageSpeedLine"
                                                          Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.3" />
                                         <DoubleAnimation Storyboard.TargetName="PART_AverageSpeedText"
@@ -93,7 +83,7 @@
                                     <ScaleTransform x:Name="PART_GraphScale" />
                                 </Grid.RenderTransform>
                                 <Path x:Name="PART_Shape" Fill="{StaticResource SpeedGraphBrush}" />
-                                <Path x:Name="PART_SpeedLine" Stroke="#CC8CAEFF" StrokeThickness="2"
+                                <Path x:Name="PART_SpeedLine" Stroke="{StaticResource SpeedGraphLineBrush}" StrokeThickness="2"
                                       StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
                             </Grid>
 

@@ -56,6 +56,19 @@
                 TintColor="#000000"
                 TintOpacity="0.15" />
             <SolidColorBrush x:Key="LaunchButtonHoverBrush" Color="#26FFFFFF" />
+            <DataTemplate x:Key="ScreenQrButtonContent">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                    <Viewbox Width="20" Height="20">
+                        <Canvas Width="32" Height="32">
+                            <Path Data="M4,10 L4,7 C4,5.34 5.34,4 7,4 L25,4 C26.66,4 28,5.34 28,7 L28,10 M4,22 L4,25 C4,26.66 5.34,28 7,28 L25,28 C26.66,28 28,26.66 28,25 L28,22 M9,16 L23,16"
+                                  Stroke="{ThemeResource TextFillColorPrimaryBrush}"
+                                  StrokeThickness="2.5" StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                        </Canvas>
+                    </Viewbox>
+                    <TextBlock Grid.Column="1" Text="{Binding}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                </Grid>
+            </DataTemplate>
             <Style x:Key="SettingsCardStyle" TargetType="Border">
                 <Setter Property="Background" Value="{ThemeResource Glass}" />
                 <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
@@ -83,6 +96,12 @@
                 <Setter Property="Tag" Value="SettingsRow" />
             </Style>
 
+            <Style x:Key="AccentIconStyle" TargetType="FontIcon">
+                <Setter Property="Foreground" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+            </Style>
+            <Style x:Key="AccentBarStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+            </Style>
             <Style x:Key="RowIconStyle" TargetType="FontIcon">
                 <Setter Property="FontSize" Value="22.5" />
                 <Setter Property="Width" Value="25" />
@@ -644,7 +663,10 @@
                 <Grid Padding="10,0,6,8" ColumnDefinitions="42,*" x:Name="AccountFooter">
                     <Button x:Name="AccountNavButton" Width="42" Height="42" Padding="0" CornerRadius="21"
                             Style="{StaticResource SubtleButtonStyle}" ToolTipService.ToolTip="米游社账号">
-                        <PersonPicture x:Name="AccountAvatar" Width="34" Height="34" />
+                        <Grid Width="40" Height="40">
+                            <PersonPicture x:Name="AccountAvatar" Width="34" Height="34"/>
+                            <Image x:Name="AccountPendant" IsHitTestVisible="False"/>
+                        </Grid>
                     </Button>
                     <TextBlock x:Name="AccountNavText" VerticalAlignment="Center" Margin="6,0,0,0" Grid.Column="1"
                                TextTrimming="CharacterEllipsis" IsHitTestVisible="False"/>
@@ -1062,17 +1084,6 @@
                         <NavigationViewItem Content="背景" Tag="背景">
                             <NavigationViewItem.Icon>
                                 <FontIcon Glyph="&#xE725;"
-                                          FontFamily="{StaticResource FluentIconsFont}"
-                                          RenderTransformOrigin="0.5,0.5">
-                                    <FontIcon.RenderTransform>
-                                        <ScaleTransform ScaleX="1.25" ScaleY="1.25" />
-                                    </FontIcon.RenderTransform>
-                                </FontIcon>
-                            </NavigationViewItem.Icon>
-                        </NavigationViewItem>
-                        <NavigationViewItem Content="启动按钮" Tag="启动按钮">
-                            <NavigationViewItem.Icon>
-                                <FontIcon Glyph="&#xF8FA;"
                                           FontFamily="{StaticResource FluentIconsFont}"
                                           RenderTransformOrigin="0.5,0.5">
                                     <FontIcon.RenderTransform>

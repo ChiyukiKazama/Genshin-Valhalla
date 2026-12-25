@@ -5,6 +5,22 @@ public sealed partial class MainWindow
     private readonly SemaphoreSlim renewal=new(1);
     private readonly List<Session> accounts=[];
     private Window? noteWindow;
+    private Views.MiyousheQrWindow? screenQrWindow;
+    internal bool IsExiting { get; private set; }
+
+    internal bool IsActiveLogin(Session user) => session is { } current && current.DeviceId==user.DeviceId &&
+        current.Identity==user.Identity && current.Passport==user.Passport;
+
+    private void OpenScreenQr()
+    {
+        if (session==null) return;
+        if (screenQrWindow==null)
+        {
+            screenQrWindow=new Views.MiyousheQrWindow(this,session);
+            screenQrWindow.Closed+=(_,_)=>screenQrWindow=null;
+        }
+        screenQrWindow.Activate();
+    }
 
     private void LoadAccounts()
     {
@@ -14,12 +30,14 @@ public sealed partial class MainWindow
             throw new InvalidDataException("无法读取米游社角色");
         accounts.AddRange(data);
         session=accounts.FirstOrDefault();
+        SelectPortrait(false);
     }
 
     // The selected session is first. All accounts remain protected by the current Windows user.
-    private void SetSession(Session? next)
+    private void SetSession(Session? next, bool signedIn=false)
     {
         calendarWindow?.Close();
+        var previous=session;
         var updated=accounts.ToList();
         if (next!=null)
         {
@@ -38,11 +56,18 @@ public sealed partial class MainWindow
         accounts.Clear();
         accounts.AddRange(updated);
         session=accounts.FirstOrDefault();
+        if (previous==null || !IsActiveLogin(previous))
+        {
+            screenQrWindow?.Close();
+            SelectPortrait(signedIn || page==6);
+        }
+        else if (session!=null) screenQrWindow?.UpdateAccountLabel(session);
         SetSignStatus("", "", "");
         LoadCachedNote();
         Save();
         UpdateAccountFooter();
         if (page is 0 or 6) Render();
+        if (next==null && previous!=null) CommunityAvatar.Remove(previous);
     }
 
     private async Task AccountMenu()
@@ -67,7 +92,7 @@ public sealed partial class MainWindow
         var target=accounts[account.SelectedIndex];
         if (action.SelectedIndex==3)
         {
-            if (!await Confirm($"退出 {target.Display} 并删除本机登录和便笺缓存？")) return;
+            if (!await Confirm($"退出 {target.Display} 并删除本机登录信息、头像和便笺缓存？")) return;
             if (target!=session)
             {
                 var remaining=accounts.Where(s=>s!=target).ToList();
@@ -76,6 +101,7 @@ public sealed partial class MainWindow
                 foreach (var key in profile.Notes.Keys.Where(k=>k.StartsWith(target.DeviceId+"/")).ToArray())
                     profile.Notes.Remove(key);
                 Save();
+                CommunityAvatar.Remove(target);
             }
             else SetSession(null);
             return;

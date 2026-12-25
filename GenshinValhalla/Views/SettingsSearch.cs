@@ -30,7 +30,8 @@ public sealed partial class MainWindow
     {
         bool Match(string value) => value.Contains(query, StringComparison.OrdinalIgnoreCase);
         return searchRows.Where(row => row.Element.Visibility == Visibility.Visible &&
-                (Match(row.Title) || Match(row.Section) || Match(row.Caption)))
+                (Match(row.Title) || Match(row.Section) || Match(row.Caption) ||
+                 row.Title=="主题强调色" && Match("启动按钮颜色")))
             .OrderByDescending(row => Match(row.Title) || Match(LocalText.Label(row.Title)));
     }
 

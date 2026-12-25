@@ -169,17 +169,9 @@ public sealed partial class MainWindow
         _ => "显示与其他"
     };
 
-    private static string KeyLabel(int code) => code switch
-    {
-        0 => "未绑定", >=48 and <=57 or >=65 and <=90 => ((char)code).ToString(),
-        >=96 and <=105 => $"小键盘 {code-96}",107=>"小键盘 +",109=>"小键盘 -",
-        >=112 and <=135=>$"F{code-111}", 18=>"Alt", 17=>"Ctrl",16=>"Shift",
-        _ => ((Windows.System.VirtualKey)code).ToString()
-    };
-
     private static Button KeyPicker(int key,Action<int> set,Func<int,bool>? validate=null)
     {
-        var button=new Button { Width=124, Content=KeyLabel(key) };
+        var button=new Button { Width=124, Content=VirtualKeyLabel.FromCode(key) };
         var old=key;
         bool listening=false;
         void Finish(int code)
@@ -187,11 +179,11 @@ public sealed partial class MainWindow
             if (validate!=null && !validate(code)) code=old;
             old=code;
             listening=false;
-            button.Content=KeyLabel(code);
+            button.Content=VirtualKeyLabel.FromCode(code);
             set(code);
         }
-        button.Click+=(_,_)=> { listening=true; button.Content="按下快捷键…"; button.Focus(FocusState.Programmatic); };
-        button.LostFocus+=(_,_)=> { listening=false; button.Content=KeyLabel(old); };
+        button.Click+=(_,_)=> { listening=true; button.Content=LocalText.Label("按下快捷键…"); button.Focus(FocusState.Programmatic); };
+        button.LostFocus+=(_,_)=> { listening=false; button.Content=VirtualKeyLabel.FromCode(old); };
         button.PreviewKeyDown+=(_,e)=>
         {
             if (!listening) return;
@@ -199,7 +191,7 @@ public sealed partial class MainWindow
             int code=(int)e.Key;
             if (code<=254) Finish(code==27 ? old : code==8 ? 0 : code);
         };
-        ToolTipService.SetToolTip(button,"点击后按键，Esc 取消，退格键清除");
+        ToolTipService.SetToolTip(button,LocalText.Label("点击后按键，Esc 取消，退格键清除"));
         return button;
     }
 
@@ -243,21 +235,38 @@ public sealed partial class MainWindow
         var target=Choice("",plugins.Select(DisplayPlugin).ToArray(),
             plugins.IndexOf(item),i=> { configId=plugins[i].Id; configFilter="全部"; Render(); });
         target.Width=200;
-        AutomationProperties.SetName(target,"配置目标");
-        var menu=new MenuFlyout();
-        void Entry(string title,Action run)
+        AutomationProperties.SetName(target,LocalText.Label("配置目标"));
+        var commandLabels=new List<TextBlock>();
+        Button Command(string title,string glyph,Action run)
         {
-            var action=new MenuFlyoutItem {Text=LocalText.Label(title)};
-            action.Click+=async (_,_)=>await Guard(run);
-            menu.Items.Add(action);
+            var button=Click(title,run);
+            button.MinHeight=32;
+            var label=Text(LocalText.Label(title));
+            commandLabels.Add(label);
+            button.Content=Line(7,Icon(glyph,14),label);
+            Describe(button,label.Text);
+            return button;
         }
-        Entry(profile.CompactPluginHeader ? "展开顶部信息" : "折叠顶部信息",()=>
-            { profile.CompactPluginHeader=!profile.CompactPluginHeader; Save(); Render(); });
-        Entry("插件管理",()=>Navigate(2,0));
-        Entry("打开当前插件目录",()=>OpenFolder(Path.GetDirectoryName(item.Config)!));
-        Entry("重新读取配置",Render);
-        var options=new Button { Content=LocalText.Label("功能菜单"),Flyout=menu };
-        var top=Pair(Line(12,Text(LocalText.Label("配置目标")),target),options);
+        var compact=profile.CompactPluginHeader;
+        var actions=Line(8,
+            Command(compact ? "展开顶部信息" : "折叠顶部信息",compact ? "\uE70D" : "\uE70E",()=>
+                { profile.CompactPluginHeader=!compact; Save(); Render(); }),
+            Command("插件管理","\uE74C",()=>Navigate(2,0)),
+            Command("打开当前插件目录","\uE8B7",()=>OpenFolder(Path.GetDirectoryName(item.Config)!)),
+            Command("重新读取配置","\uE72C",Render));
+        var selector=Line(12,Text(LocalText.Label("配置目标")),target);
+        var top=Pair(selector,actions);
+        // Keep every command on the same row even with a narrow window or long translations.
+        double fullWidth=0;
+        top.SizeChanged+=(_,e)=>
+        {
+            if (fullWidth==0)
+            {
+                selector.Measure(new Windows.Foundation.Size(double.PositiveInfinity,double.PositiveInfinity));
+                fullWidth=selector.DesiredSize.Width+top.ColumnSpacing+actions.DesiredSize.Width;
+            }
+            foreach (var label in commandLabels) label.Visibility=Show(e.NewSize.Width>=fullWidth);
+        };
         top.Margin=new Thickness(0,0,0,16);
         Toolbar.Children.Add(top);
         if (!profile.CompactPluginHeader)
@@ -348,7 +357,7 @@ public sealed partial class MainWindow
                 try
                 {
                     if (File.GetLastWriteTimeUtc(item.Config)!=original)
-                        throw new IOException("配置已在外部修改，请从功能菜单重新读取配置");
+                        throw new IOException(LocalText.Label("配置已在外部修改，请点击「重新读取配置」后再试。"));
                     profile.ApplyPluginChanges(item,new() { [key]=next });
                     value=next;
                     original=File.GetLastWriteTimeUtc(item.Config);
@@ -401,6 +410,7 @@ public sealed partial class MainWindow
             {
                 var picker=KeyPicker(keyCode,_=>{},v=>Commit(v.ToString()));
                 picker.Width=240;
+                picker.HorizontalContentAlignment=HorizontalAlignment.Left;
                 editor=picker;
             }
             else if (type=="enum" && (data.GetValueOrDefault("OptionsSource","").Equals("gamepad",StringComparison.OrdinalIgnoreCase)

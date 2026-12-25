@@ -174,8 +174,7 @@ public sealed partial class MainWindow
         Describe(LaunchButton,LaunchLabel.Text+" · "+mode);
         ToolTipService.SetToolTip(LaunchMode,"选择启动方式 · "+mode);
         ((FontIcon)LaunchMode.Content).Glyph=profile.PlainLaunch ? "\uF480" : "\uE9E9";
-        var color=LaunchColor;
-        LaunchButtonOverlayBorder.Background=new SolidColorBrush(Windows.UI.Color.FromArgb(102,color.R,color.G,color.B));
+
         try
         {
             if (Storage.Read<Maintenance.Pending>("pending.json") is { } pending)
@@ -248,7 +247,7 @@ public sealed partial class MainWindow
                 panel.Children.Add(Text("还未收到手机确认，请确认后重试。"));
                 continue;
             }
-            SetSession(result);
+            SetSession(result, signedIn:true);
             return;
         }
     }
@@ -293,7 +292,7 @@ public sealed partial class MainWindow
             var cookie = string.Join("; ",own.Where(c => c.Name is "cookie_token_v2" or "account_id_v2" or "account_mid_v2"
                 or "cookie_token" or "account_id" or "ltoken_v2" or "ltuid_v2" or "ltmid_v2" or "ltoken" or "ltuid")
                 .Select(c => c.Name + "=" + c.Value));
-            SetSession(await Community.Login(cookie));
+            SetSession(await Community.Login(cookie), signedIn:true);
         }
         finally
         {

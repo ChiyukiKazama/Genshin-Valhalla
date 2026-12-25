@@ -27,6 +27,8 @@
     <PackageReference Include="Microsoft.Graphics.Win2D" Version="1.4.0" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.2.0"/>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4078.44"/>
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
+    <PackageReference Include="ZXing.Net" Version="0.16.11" />
     <PackageReference Include="QRCoder" Version="1.8.0" />
     <PackageReference Include="System.Drawing.Common" Version="9.0.17" />
     <PackageReference Include="H.NotifyIcon.WinUI" Version="2.2.0"/>
@@ -36,7 +38,7 @@
   </ItemGroup>
   <ItemGroup>
     <Content Update="Assets/zh-cn-l.ttf;Assets/Fonts/FluentSystemIcons-Regular.ttf" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="Licenses/FluentSystemIcons-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Licenses/FluentSystemIcons-LICENSE.txt;Licenses/ZXing-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Remove="Assets/AppIcon.ico;Assets/Emblem.svg" />
     <Content Include="Assets/AppIcon.ico;Assets/Emblem.svg" CopyToOutputDirectory="PreserveNewest" />
     <Content Update="Assets/bg.png;Assets/DailyNote/*.png;Assets/Widgets/*.png" CopyToOutputDirectory="PreserveNewest" />
@@ -61,6 +63,20 @@
           Condition="!Exists('$(PublishDir)$(ConfigRelative)') AND !Exists('$(PublishDir)$(ConfigRelative).disabled')">
     <WriteLinesToFile File="$(PublishDir)$(ConfigRelative)" Encoding="UTF-8" Overwrite="true"
                       Lines="$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\$(ConfigRelative)').Replace('@LauncherVersion@', '$(LauncherVersion)'))" />
+  </Target>
+  <!-- A self-contained desktop pack also ships WPF. Retain the Windows Forms
+       reference profile and its satellites for the QR selection overlays. -->
+  <Target Name="SelectWindowsFormsRuntime" AfterTargets="ResolveRuntimePackAssets"
+          DependsOnTargets="ResolveTargetingPackAssets" Condition="'$(SelfContained)'=='true' and '$(UseWPF)'!='true'">
+    <ItemGroup>
+      <_FormsRef Include="@(Reference->WithMetadataValue('FrameworkReferenceName','Microsoft.WindowsDesktop.App.WindowsForms'))" />
+      <_OtherDesktop Include="@(RuntimePackAsset->WithMetadataValue('NuGetPackageId','Microsoft.WindowsDesktop.App.Runtime.$(RuntimeIdentifier)'))"
+                     Condition="'@(_FormsRef)'!=''" />
+      <_FormsRef Include="@(_FormsRef->'%(Filename).resources.dll');System.Diagnostics.EventLog.Messages.dll" />
+      <_OtherDesktop Remove="@(_FormsRef)" MatchOnMetadata="Filename" />
+      <RuntimePackAsset Remove="@(_OtherDesktop)" />
+      <ReferenceCopyLocalPaths Remove="@(_OtherDesktop)" />
+    </ItemGroup>
   </Target>
   <Target Name="PublishWinUiResources" AfterTargets="Publish">
     <ItemGroup>

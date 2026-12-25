@@ -23,7 +23,7 @@ public sealed partial class MainWindow
                 var previous=PluginOptions.Read(item).GetValueOrDefault("TargetFps","60");
                 ApplyFps(item,profile.QuickFps.Resolve(code,int.Parse(previous)));
             });
-        }),code=>Status.Text=$"{KeyLabel(code)} 已被占用，未注册该调帧键");
+        }),code=>Status.Text=$"{VirtualKeyLabel.FromCode(code)} 已被占用，未注册该调帧键");
     }
 
     private void ApplyFps(LocalPlugin item,int fps)

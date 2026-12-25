@@ -45,6 +45,7 @@ internal static class AppPaths
         if (Directory.EnumerateFileSystemEntries(to).Any()) throw new IOException("请为本机数据选择一个空目录");
         var files=Directory.EnumerateFiles(from).Where(p=>Path.GetFileName(p) is
             "settings.json" or "community.dat" or "accounts.dat" or "pending.json" or "preview.json" ||
+            Path.GetFileName(p).StartsWith("avatar-") && Path.GetExtension(p)==".dat" ||
             Path.GetFileName(p).StartsWith("branches-") && Path.GetExtension(p)==".json" ||
             Path.GetFileName(p).StartsWith("uigf-") && Path.GetExtension(p)==".json");
         foreach (var path in files)
