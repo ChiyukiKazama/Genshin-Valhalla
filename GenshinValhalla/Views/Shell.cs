@@ -315,6 +315,7 @@ public sealed partial class MainWindow
         var row=Pair(lead,control);
         if (rowStyle!=null) row.ColumnSpacing=0;
         row.Style=StyleFor("SettingsRowStyle");
+        if (page==4) row.Tag=title;
         return row;
     }
 

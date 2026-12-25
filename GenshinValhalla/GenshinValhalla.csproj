@@ -24,6 +24,7 @@
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2"/>
     <!-- WinUI brings in ML transitively. No launcher feature uses its native runtime. -->
     <PackageReference Include="Microsoft.Windows.AI.MachineLearning" Version="2.1.70" ExcludeAssets="all" />
+    <PackageReference Include="Microsoft.Graphics.Win2D" Version="1.4.0" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.2.0"/>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4078.44"/>
     <PackageReference Include="QRCoder" Version="1.8.0" />
@@ -63,8 +64,8 @@
   </Target>
   <Target Name="PublishWinUiResources" AfterTargets="Publish">
     <ItemGroup>
-      <WinUiResource Include="$(TargetDir)$(AssemblyName).pri;$(TargetDir)App.xbf;$(TargetDir)MainWindow.xbf"/>
+      <WinUiResource Include="$(TargetDir)$(AssemblyName).pri;$(TargetDir)**\*.xbf"/>
     </ItemGroup>
-    <Copy SourceFiles="@(WinUiResource)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(WinUiResource)" DestinationFolder="$(PublishDir)%(WinUiResource.RecursiveDir)" SkipUnchangedFiles="true" />
   </Target>
 </Project>

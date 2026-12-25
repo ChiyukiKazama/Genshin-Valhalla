@@ -46,6 +46,10 @@ public class MigrationTests
         {
             using var stream=asm.GetManifestResourceStream(name)!;
             var labels=System.Text.Json.JsonSerializer.Deserialize<Dictionary<string,string>>(stream)!;
+            foreach (var key in new[] { "SwitchServerTitle", "Btn_ConvertBetweenGlobalAndCN", "AdvancedServerSwitch_Convert",
+                         "AdvancedServerSwitch_CurrentServer", "AdvancedServerSwitch_DoneMsg", "VerifyGame_Start",
+                         "VerifyGame_Description", "SettingsSearchPlaceholder" })
+                Assert.False(string.IsNullOrWhiteSpace(labels.GetValueOrDefault(key)), $"{name}: {key}");
             if (!name.EndsWith(".zh-cn.json"))
             {
                 foreach (string page in new[]{"主页","游戏设置","注入设置","工具箱","账户设置","其他功能","插件管理","帮助文档","设置中心"})

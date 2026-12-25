@@ -1,0 +1,95 @@
+/*
+Copyright (c) FufuLauncher Dev Team. All rights reserved.
+Licensed under the MIT License.
+*/
+
+namespace GenshinValhalla;
+
+public sealed partial class MainWindow
+{
+    private sealed record SearchRow(string Title, string Section, Grid Element)
+    {
+        public string Caption => $"{LocalText.Label(Title)}  ·  {LocalText.Label(Section)}";
+    }
+
+    private readonly List<SearchRow> searchRows = [];
+    private Grid? highlightedRow;
+    private Brush? originalBackground;
+    private DispatcherTimer? highlightTimer;
+
+    // Card already receives the rows. Index those controls once, before WinUI expands their templates.
+    private void IndexSettings(string section, UIElement item)
+    {
+        if (item is Grid { Tag: string title } row)
+            searchRows.Add(new SearchRow(title, section, row));
+        else if (item is StackPanel container)
+            foreach (var child in container.Children) IndexSettings(section, child);
+    }
+
+    private IEnumerable<SearchRow> FindSettings(string query)
+    {
+        bool Match(string value) => value.Contains(query, StringComparison.OrdinalIgnoreCase);
+        return searchRows.Where(row => row.Element.Visibility == Visibility.Visible &&
+                (Match(row.Title) || Match(row.Section) || Match(row.Caption)))
+            .OrderByDescending(row => Match(row.Title) || Match(LocalText.Label(row.Title)));
+    }
+
+    private AutoSuggestBox SettingsSearch()
+    {
+        var search = new AutoSuggestBox
+        {
+            PlaceholderText = "SettingsSearchPlaceholder".GetLocalized(), QueryIcon = Icon("\uE721",14),
+            Width = 320, Height = 36, CornerRadius = new CornerRadius(8), VerticalAlignment = VerticalAlignment.Center
+        };
+        search.TextChanged += (_,args) =>
+        {
+            if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
+            var query = search.Text.Trim();
+            search.ItemsSource = query.Length == 0 ? null : FindSettings(query).Select(row => row.Caption)
+                .Concat(SettingLinks.Keys.Where(key => key.Contains(query,StringComparison.OrdinalIgnoreCase)))
+                .Take(12).ToArray();
+        };
+        search.QuerySubmitted += (_,args) =>
+        {
+            var chosen = args.ChosenSuggestion as string;
+            var query = args.QueryText.Trim();
+            if (query.Length == 0 && chosen == null) return;
+            var row = chosen == null ? FindSettings(query).FirstOrDefault() : searchRows.FirstOrDefault(r => r.Caption == chosen);
+            if (row != null)
+            {
+                RevealSetting(row);
+                return;
+            }
+            var link = SettingLinks.FirstOrDefault(p => chosen == null
+                ? p.Key.Contains(query,StringComparison.OrdinalIgnoreCase) : p.Key == chosen);
+            if (link.Key == null) { Status.Text = "没有找到匹配的设置"; return; }
+            Navigate(link.Value.Page,link.Value.Tab);
+        };
+        return search;
+    }
+
+    private void RevealSetting(SearchRow result)
+    {
+        ClearHighlight();
+        // A section jump and an animated bring-into-view can finish in the opposite order.
+        RevealSection(result.Section == "帧率档位" ? "快捷调帧" : result.Section, result.Element);
+        highlightedRow = result.Element;
+        originalBackground = highlightedRow.Background;
+        var color = Root.ActualTheme == ElementTheme.Light
+            ? Windows.UI.Color.FromArgb(0x24, 0, 0, 0)
+            : Windows.UI.Color.FromArgb(0x30, 255, 255, 255);
+        highlightedRow.Background = new SolidColorBrush(color);
+        highlightTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        highlightTimer.Tick += (_,_) => ClearHighlight();
+        highlightTimer.Start();
+    }
+
+    private void ClearHighlight()
+    {
+        highlightTimer?.Stop();
+        highlightTimer = null;
+        if (highlightedRow != null) highlightedRow.Background = originalBackground;
+        highlightedRow = null;
+        originalBackground = null;
+    }
+}

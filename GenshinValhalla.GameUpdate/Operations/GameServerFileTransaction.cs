@@ -110,6 +110,14 @@ internal sealed class GameServerFileTransaction : IDisposable
         MarkChanged(path + ".backup");
     }
 
+    // Reuse the rollback copy for the return trip only after both client and SDK have committed.
+    public void CacheOriginal(string path, string destination)
+    {
+        if (!_snapshots.TryGetValue(path, out var snapshot) || snapshot.Backup is null) return;
+        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+        File.Move(snapshot.Backup, destination, true);
+    }
+
     public void MarkChanged(string path) => _snapshots[path].Changed = true;
 
     public void Rollback()

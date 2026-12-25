@@ -10,6 +10,7 @@ public sealed partial class MainWindow
         if (profile.GamePath == value) return;
         if (operation != null) throw new InvalidOperationException("维护期间不能更换目录");
         startupVersionCheck?.Cancel();
+        maintenanceWindow?.Close();
         GameExeManager.CustomPath = profile.GamePath = value;
         Save();
         _ = GuardAsync(() => home.RefreshAsync(profile));
@@ -21,7 +22,7 @@ public sealed partial class MainWindow
         bool install=sections[1]==3;
         if (install)
         {
-            Heading.Text=LocalText.Label("安装与转换");
+            Heading.Text=LocalText.Label("资源管理");
             BackTo("返回游戏设置",1,0);
         }
         else
@@ -102,9 +103,9 @@ public sealed partial class MainWindow
         var actions=Columns(3,
             Tool("预下载","提前下载下一版本的游戏资源","\uE896",()=>Maintain(Operation.Predownload),true),
             Tool("合并更新","安装正式更新或提前合并预下载","\uE72C",()=>Maintain(Operation.Merge),true),
-            Tool("验证游戏","校验并修复本地文件","\uE73E",()=>Maintain(Operation.Repair),true),
-            Tool("资源管理","安装游戏与转换渠道","\uE8B7",()=>Guard(()=>Navigate(1,3)),true),
-            Tool("清理分块缓存","检查并清理本地下载缓存","\uE74D",()=>Maintain(Operation.ClearCache),true),
+            Tool("验证游戏","校验并修复本地文件","\uEAC8",()=>Guard(()=>OpenMaintenanceWindow(null)),true),
+            Tool("资源管理","安装游戏与清理缓存","\uE8B7",()=>Guard(()=>Navigate(1,3)),true),
+            Tool("SwitchServerTitle".GetLocalized(),"ServerSwitchCaption".GetLocalized(),"\uF18D",SwitchServer,true),
             Tool("启动配置","启动参数、显示器与分辨率","\uE9D9",()=>Guard(()=>Navigate(4,4)),true));
         actions.ColumnSpacing=actions.RowSpacing=16;
         Grid.SetColumnSpan(actions,2);
@@ -131,11 +132,12 @@ public sealed partial class MainWindow
     {
         var schemes = GameServerScheme.Selectable.ToList();
         string[] languages = ["zh-cn","en-us","ja-jp","ko-kr"];
-        Card("安装与转换",
-            Setting("目标渠道",Choice("",schemes.Select(s => s.DisplayName).ToArray(),schemes.IndexOf(selected),i => selected=schemes[i]),glyph:"\uE774"),
+        Card("安装游戏",
+            Setting("目标渠道",Choice("",schemes.Select(s => s.DisplayName).ToArray(),schemes.IndexOf(installScheme),i => installScheme=schemes[i]),glyph:"\uE774"),
             Setting("首次安装语音",Choice("",["中文","英语","日语","韩语"],Array.IndexOf(languages,installLanguage),i => installLanguage=languages[i]),glyph:"\uEB42"),
-            Setting("安装游戏",ButtonFor("开始安装",()=>Maintain(Operation.Install)),"下载到上方选择的目录。","\uE896"),
-            Setting("切换渠道或转服",ButtonFor("开始转换",()=>Maintain(Operation.Convert)),"转换已安装的客户端，游戏账号数据不会跨服转移。","\uF18D"));
+            Setting("安装游戏",ButtonFor("开始安装",()=>Maintain(Operation.Install)),"下载到上方选择的空目录。","\uE896"));
+        Card("清理分块缓存",
+            Setting("清理分块缓存",ButtonFor("清理",()=>Maintain(Operation.ClearCache)),"检查并清理本地下载缓存","\uE74D"));
     }
 
     private void LaunchOptions()
@@ -296,14 +298,14 @@ public sealed partial class MainWindow
         Bar.IsIndeterminate = true;
         string dir = profile.DirectoryPath;
         int region = profile.PreviewServer;
-        var scheme = selected;
+        var scheme = installScheme;
+        var dispatcher = DispatcherQueue;
         var language = installLanguage;
         var clock = Stopwatch.StartNew();
         long tick = -200;
-        void Log(string text) => DispatcherQueue.TryEnqueue(() =>
+        void Log(string text) => dispatcher.TryEnqueue(() =>
         {
-            if (messages.Count >= 400) messages.RemoveAt(0);
-            messages.Add($"{DateTime.Now:T}  {text}");
+            RecordMaintenance(text);
             if (operation == stop) Status.Text = text;
         });
         void Report(GameServerConversionProgress p)
@@ -320,7 +322,7 @@ public sealed partial class MainWindow
             var now = clock.ElapsedMilliseconds;
             if (now - Interlocked.Read(ref tick) < 150) return;
             Interlocked.Exchange(ref tick,now);
-            DispatcherQueue.TryEnqueue(() => Report(p));
+            dispatcher.TryEnqueue(() => Report(p));
         });
         Status.Text = "正在准备任务…";
         try
@@ -334,7 +336,13 @@ public sealed partial class MainWindow
             var result = await Task.Run(() => maintenance.Value.RunAsync(kind,dir,region,scheme,language,ConfirmTask,reporter,Log,stop.Token));
             if (kind != Operation.Check) profile.LastTask = $"{DateTime.Now:g} · {result}";
             Save();
+            Log(result);
             Notify(result);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log(ex.Message);
+            throw;
         }
         finally
         {

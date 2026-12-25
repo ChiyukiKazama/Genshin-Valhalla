@@ -82,8 +82,15 @@ public sealed class GameChannelSdkService
         Action<string>? print = null, CancellationToken token = default, Action<long>? onBytesTransferred = null)
         => PrepareAndInstallAsync(gameDir, scheme, true, null, print, token, onBytesTransferred);
 
+    // Called with the game lock held. Finish network and SDK staging before changing the client.
+    internal Task ConvertClientAsync(string gameDir, GameServerScheme scheme, Action replaceClient,
+        Action commitConfiguration, Action<string> print, CancellationToken token, Action<long>? onBytesTransferred)
+        => PrepareAndInstallAsync(gameDir, scheme, true, commitConfiguration, print, token, onBytesTransferred,
+            replaceClient);
+
     private async Task PrepareAndInstallAsync(string gameDir, GameServerScheme scheme, bool cleanLegacy,
-        Action? commitConfiguration, Action<string>? print, CancellationToken token, Action<long>? onBytesTransferred)
+        Action? commitConfiguration, Action<string>? print, CancellationToken token, Action<long>? onBytesTransferred,
+        Action? replaceClient = null)
     {
         gameDir = Path.GetFullPath(gameDir);
 
@@ -188,6 +195,7 @@ public sealed class GameChannelSdkService
 
         try
         {
+            replaceClient?.Invoke();
             if (cleanLegacy && !sdkCurrent)
             {
                 print?.Invoke("GameServer_CleaningLegacySdk".GetLocalized());
@@ -464,7 +472,7 @@ public sealed class GameChannelSdkService
             !retcode.TryGetInt32(out int code) || code != 0)
         {
             doc.Dispose();
-            throw new InvalidDataException($"Channel resource query failed ({endpoint}): {json}");
+            throw new InvalidDataException($"渠道资源查询失败 ({endpoint})");
         }
 
         return doc;

@@ -1058,7 +1058,7 @@
                             </NavigationViewItem.Icon>
                         </NavigationViewItem>
                         <NavigationViewItem Content="侧栏入口" Tag="侧栏入口" Icon="List"/>
-                        <NavigationViewItem Content="便笺项目" Tag="便笺项目 · 下次刷新时应用" Icon="Edit"/>
+                        <NavigationViewItem Content="便笺项目" Tag="便笺项目" Icon="Edit"/>
                         <NavigationViewItem Content="背景" Tag="背景">
                             <NavigationViewItem.Icon>
                                 <FontIcon Glyph="&#xE725;"

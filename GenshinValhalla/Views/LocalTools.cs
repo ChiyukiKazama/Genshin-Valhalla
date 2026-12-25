@@ -48,9 +48,8 @@ public sealed partial class MainWindow
                 Render();
                 return "插件设置已更新";
             case "switch_server":
-                selected=GameServerScheme.Selectable.First(s=>s.DisplayName==Read("server"));
-                Navigate(1,3,immediate:true);
-                return "已选择目标，等待用户在安装与转换页面确认";
+                OpenMaintenanceWindow(GameServerScheme.Selectable.First(s=>s.DisplayName==Read("server")));
+                return "已选择目标，等待用户在转换窗口确认";
             case "open_page":
                 var pageIndex=Array.IndexOf(Titles,Read("page"));
                 if (pageIndex<0) pageIndex=Array.IndexOf(PageTitles,Read("page"));

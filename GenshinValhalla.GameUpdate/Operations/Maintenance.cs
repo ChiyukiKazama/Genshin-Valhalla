@@ -70,7 +70,8 @@ public sealed class Maintenance
 
     public async Task<string> RunAsync(Operation op, string dir, int region,
         GameServerScheme selected, string language, Func<string,Task<bool>> confirm,
-        IProgress<GameServerConversionProgress> progress, Action<string> log, CancellationToken token)
+        IProgress<GameServerConversionProgress> progress, Action<string> log, CancellationToken token,
+        GameServerDownloadMonitor? monitor = null)
     {
         if (!Path.IsPathFullyQualified(dir) || !Directory.Exists(dir)) throw new IOException("请先选择有效游戏目录");
         dir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dir));
@@ -113,14 +114,11 @@ public sealed class Maintenance
         {
             if (op == Operation.Convert && scheme.Equals(selected)) return "已是目标渠道";
             var target = op == Operation.Repair ? scheme : selected;
-            var main = (await sophon.GetBranchVersionsAsync(target, token)).Release;
-            if (SophonBuildClient.ParseGameVersion(local) is not { } current || current != main)
-                throw new InvalidOperationException("本地与目标正式版本不一致，请更新或等待开服后再修复或转换");
             if (!await confirm($"{(op == Operation.Repair ? "按正式版本校验并修复" : "转换游戏渠道")}\n{dir}\n{scheme.DisplayName} → {target.DisplayName}\n将替换对应游戏文件。"))
                 throw new OperationCanceledException();
-            if (op == Operation.Repair) await converter.VerifyAndRepairAsync(dir, scheme, progress, log, token);
-            else await converter.ConvertAsync(dir, scheme, target, progress, log, token);
-            return op == Operation.Repair ? "校验修复完成" : "转换完成";
+            if (op == Operation.Repair) await converter.VerifyAndRepairAsync(dir, scheme, progress, log, token, monitor);
+            else await converter.ConvertAsync(dir, scheme, target, progress, log, token, monitor);
+            return op == Operation.Repair ? "校验修复完成" : $"转换完成 · {target.DisplayName}";
         }
         var source = op == Operation.Predownload ? preview : scheme;
         async Task<bool> Accept(GameUpdatePlan plan)

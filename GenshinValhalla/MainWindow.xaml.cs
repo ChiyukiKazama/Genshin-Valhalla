@@ -22,7 +22,8 @@ public sealed partial class MainWindow : Window
     private CancellationTokenSource? operation, startupVersionCheck;
     private readonly List<string> messages = [];
     private string installLanguage = "zh-cn";
-    private GameServerScheme selected = GameServerScheme.ChineseOfficialOfficial;
+    private GameServerScheme installScheme = GameServerScheme.ChineseOfficialOfficial;
+    private Window? maintenanceWindow;
     private bool badSettings;
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -46,6 +47,7 @@ public sealed partial class MainWindow : Window
         SetWindowIcon(this);
         try { profile = LocalProfile.Load(); }
         catch (Exception ex) { profile = new(); badSettings = true; Status.Text = $"设置无法读取，已暂停保存 · {ex.Message}"; }
+        GameLaunch.RefreshConvertedPath(profile);
         GameExeManager.CustomPath = profile.GamePath;
         LocalText.SetLanguage(profile.Language);
         RestoreWindow();
@@ -66,6 +68,7 @@ public sealed partial class MainWindow : Window
         };
         Closed += (_,_) =>
         {
+            maintenanceWindow?.Close();
             startupVersionCheck?.Cancel();
             if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Restored })
             {
@@ -144,6 +147,8 @@ public sealed partial class MainWindow : Window
             sidebarChoice=null;
             accountStats=null;
             settingAnchors.Clear();
+            searchRows.Clear();
+            ClearHighlight();
             PluginCommands.Visibility=Show(page==2);
             Toolbar.Children.Clear();
             HomeInfo.Children.Clear();
@@ -220,7 +225,11 @@ public sealed partial class MainWindow : Window
         {
             var heading=new TextBlock { Text=LocalText.Label(title),Style=StyleFor("SectionHeaderStyle") };
             var block=Stack(0,heading,card);
-            if (page==4) settingAnchors[title]=block;
+            if (page==4)
+            {
+                settingAnchors[title]=block;
+                foreach (var item in items) IndexSettings(title,item);
+            }
             Body.Children.Add(block);
         }
         else

@@ -5,6 +5,19 @@ namespace GenshinValhalla.Services;
 
 public static class GameLaunch
 {
+    // Only a missing stock executable in the same installation can follow a client conversion.
+    public static void RefreshConvertedPath(LocalProfile profile)
+    {
+        string path = profile.GamePath;
+        if (!Path.IsPathFullyQualified(path) || File.Exists(path) || Directory.Exists(path)) return;
+        string name = Path.GetFileName(path);
+        string? other = name.Equals(GameConstants.CN_EXE, StringComparison.OrdinalIgnoreCase) ? GameConstants.OS_EXE
+            : name.Equals(GameConstants.OS_EXE, StringComparison.OrdinalIgnoreCase) ? GameConstants.CN_EXE : null;
+        if (other is null) return;
+        string candidate = Path.Combine(profile.DirectoryPath, other);
+        if (File.Exists(candidate)) profile.GamePath = candidate;
+    }
+
     public static string Resolve(LocalProfile profile)
     {
         string path = profile.GamePath;

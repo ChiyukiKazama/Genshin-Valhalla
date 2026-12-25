@@ -1,7 +1,7 @@
 <Project>
     <PropertyGroup>
         <!-- 只在这里修改启动器的四段数字版本。预览工作流单独传入 InformationalVersion。 -->
-        <LauncherVersion>0.5.0.0</LauncherVersion>
+        <LauncherVersion>0.6.0.0</LauncherVersion>
         <Version>$(LauncherVersion)</Version>
         <AssemblyVersion>$(Version)</AssemblyVersion>
         <FileVersion>$(Version)</FileVersion>

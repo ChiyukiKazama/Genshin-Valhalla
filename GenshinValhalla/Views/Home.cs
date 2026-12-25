@@ -62,7 +62,7 @@ public sealed partial class MainWindow
                 Navigate(1,0,immediate:true);
                 if (clicked.CrossRegion)
                 {
-                    Status.Text="预下载目标与当前客户端区服不同，请先转换客户端。";
+                    OpenMaintenanceWindow(profile.PreviewServer==2 ? GameServerScheme.OverseaOfficialDefault : GameServerScheme.ChineseOfficialOfficial);
                     return;
                 }
             }
@@ -122,8 +122,8 @@ public sealed partial class MainWindow
         var settings=new MenuFlyoutItem {Text="启动配置"};
         settings.Click+=(_,_)=>Navigate(4,4);
         menu.Items.Add(settings);
-        var channel=new MenuFlyoutItem {Text="切换渠道或转服"};
-        channel.Click+=(_,_)=>Navigate(1,3);
+        var channel=new MenuFlyoutItem {Text="SwitchServerTitle".GetLocalized()};
+        channel.Click+=async (_,_)=>await GuardAsync(SwitchServer);
         menu.Items.Add(channel);
         return menu;
     }

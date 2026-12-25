@@ -33,6 +33,7 @@ public sealed partial class MainWindow
     private void ApplyLook()
     {
         Root.RequestedTheme = (ElementTheme)profile.Theme;
+        if (maintenanceWindow?.Content is FrameworkElement maintenancePage) maintenancePage.RequestedTheme=Root.RequestedTheme;
         if (noteWindow?.Content is FrameworkElement note) note.RequestedTheme=Root.RequestedTheme;
         if (calendarWindow?.Content is FrameworkElement calendar) calendar.RequestedTheme=Root.RequestedTheme;
         SystemBackdrop = profile.Backdrop switch { 1 => new MicaBackdrop(), 2 => new DesktopAcrylicBackdrop(), _ => null };
@@ -106,7 +107,7 @@ public sealed partial class MainWindow
             SettingsNavigationView.SelectedItem=current;
     }
 
-    private void RevealSection(string title)
+    private void RevealSection(string title, FrameworkElement? row=null)
     {
         if (page!=4 || !settingAnchors.TryGetValue(title,out var block)) return;
         activeSection=title;
@@ -114,8 +115,9 @@ public sealed partial class MainWindow
         try
         {
             Scroll.UpdateLayout();
-            var y=block.TransformToVisual(Body).TransformPoint(default).Y;
-            sectionOffset=Math.Clamp(title=="外观与语言" ? 0 : y-6,0,Scroll.ScrollableHeight);
+            var y=(row ?? block).TransformToVisual(Body).TransformPoint(default).Y;
+            double offset=row!=null ? y-Scroll.ViewportHeight*.2 : title=="外观与语言" ? 0 : y-6;
+            sectionOffset=Math.Clamp(offset,0,Scroll.ScrollableHeight);
             Scroll.ChangeView(null,sectionOffset,null,true);
             SettingsNavigationView.SelectedItem=SettingsNavigationView.MenuItems.OfType<NavigationViewItem>()
                 .FirstOrDefault(item=>item.Tag as string==title);
@@ -127,26 +129,7 @@ public sealed partial class MainWindow
     private void SettingsPage()
     {
         FitSettingsPane();
-        var search=new AutoSuggestBox {PlaceholderText="搜索设置", QueryIcon=Icon("\uE721",14),
-            Width=320,Height=36,CornerRadius=new CornerRadius(8),VerticalAlignment=VerticalAlignment.Center };
-        search.TextChanged+=(_,e)=>
-        {
-            if (e.Reason!=AutoSuggestionBoxTextChangeReason.UserInput) return;
-            search.ItemsSource=SettingLinks.Keys.Where(x=>x.Contains(search.Text.Trim(),StringComparison.OrdinalIgnoreCase)).ToArray();
-        };
-        search.QuerySubmitted+=(_,e)=>
-        {
-            if (string.IsNullOrWhiteSpace(e.QueryText)) return;
-            var result=SettingLinks.FirstOrDefault(p=>p.Key==e.ChosenSuggestion as string ||
-                e.ChosenSuggestion==null && p.Key.Contains(e.QueryText.Trim(),StringComparison.OrdinalIgnoreCase));
-            if (result.Key==null) { Status.Text="没有找到匹配的设置"; return; }
-            if (result.Value.Page!=4) { Navigate(result.Value.Page,result.Value.Tab); return; }
-            RevealSection(result.Value.Tab switch
-            {
-                0=>"外观与语言",1=>"首页布局",2=>"米游社",6=>"背景",7=>"侧栏",
-                8=>"启动与托盘",9=>"系统资源",10=>"本地存储",11=>"本机 MCP",12=>"签到和实时便笺",_=>"外观与语言"
-            });
-        };
+        var search=SettingsSearch();
         var bar=new Border { Width=4,Height=24,CornerRadius=new CornerRadius(2),
             Background=(Brush)Application.Current.Resources["AccentFillColorDefaultBrush"] };
         var title=new TextBlock { Text=LocalText.Label("设置中心"),Style=(Style)Application.Current.Resources["TitleTextBlockStyle"] };
@@ -236,21 +219,15 @@ public sealed partial class MainWindow
 
     private static readonly Dictionary<string,(int Page,int Tab)> SettingLinks=new()
     {
-        ["主题 · 语言 · 云母 · 亚克力 · 窗口材质"]=(4,0),
-        ["背景图片 · 视频 · 轮播 · 透明度 · 启动按钮颜色"]=(4,6),
-        ["侧栏 · 宽模式 · 窄模式 · 导航 · 图标"]=(4,7),
-        ["首页布局 · 游戏信息 · 卡片 · 快捷操作 · 插件预设"]=(4,1),
-        ["实时便笺 · 树脂 · 委托 · 派遣 · 洞天宝钱 · 参量质变仪"]=(4,12),
-        ["米游社 · 多账号 · 批量签到 · 自动签到 · 启动时刷新"]=(4,2),
-        ["开机自启动 · 关闭窗口 · 托盘 · 通知 · 声音 · 提示音"]=(4,8),
-        ["进程优先级 · 内存 · 工作集"]=(4,9),["本地数据 · 缓存"]=(4,10),
-        ["合并更新 · 提前合并 · 强制合并"]=(1,0),["本机 MCP"]=(4,11),
+        ["云母 · 亚克力"]=(4,0),["视频 · 轮播"]=(4,6),["宽模式 · 窄模式"]=(4,7),
+        ["开机自启动"]=(4,8),["多账号"]=(4,2),
+        ["合并更新 · 提前合并 · 强制合并"]=(1,0),
         ["游戏路径 · 版本管理 · 预下载 · 修复 · 更新"]=(1,0),
-        ["启动参数 · 显示器 · 窗口模式 · 分辨率 · HDR"]=(1,1),["桌面快捷方式"]=(7,0),
+        ["桌面快捷方式"]=(7,0),
         ["游戏账号 · 切换账号"]=(1,2),
-        ["安装 · 转服 · 渠道"]=(1,3),
+        ["切换服务器 · 转服 · 渠道"]=(1,0),["安装 · 清理分块缓存"]=(1,3),
         ["主插件 · 快捷键 · UID · 每日委托 · 锻造 · 树脂奖励 · 手柄"]=(5,0),
-        ["配置预设 · 游戏画质 · 快速预设"]=(5,0),["快捷调帧 · FPS · 热键"]=(2,2),
+        ["配置预设 · 游戏画质 · 快速预设"]=(5,0),["FPS · 热键"]=(4,5),
         ["祈愿记录 · UIGF · 抽卡"]=(3,1),
         ["系统诊断"]=(3,2),["每日游戏时长"]=(3,3)
     };

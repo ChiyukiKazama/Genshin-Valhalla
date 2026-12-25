@@ -51,6 +51,18 @@ public sealed class SophonBuildClient
         return ParseBranchInfo(ReadResponseData(doc, ApiEndpoints.SophonGetBuildEndpoint));
     }
 
+    internal async Task<SophonBranchInfo> GetReleaseInfoAsync(GameServerScheme scheme, Version installed,
+        CancellationToken token)
+    {
+        using var branches = await GetBranchDocumentAsync(scheme, token).ConfigureAwait(false);
+        var release = ReadVersions(branches, scheme, token).Release;
+        if (installed != release)
+            throw new InvalidOperationException($"本地版本 {installed} 与{scheme.RegionName}正式版本 {release} 不一致，请更新或等待开服后再试。");
+
+        var branch = ReadPayload(branches, false);
+        return (await GetUpdateSourcesAsync(scheme, false, branch, [], token).ConfigureAwait(false)).Game;
+    }
+
     public async Task<SophonBranchInfo> GetBranchInfoByTagAsync(GameServerScheme scheme, string tag,
         CancellationToken token = default) =>
         ParseBranchInfo(await GetBuildDataByTagAsync(scheme, tag, token).ConfigureAwait(false));
@@ -228,7 +240,7 @@ public sealed class SophonBuildClient
             if (!actualMd5.Equals(expectedMd5Hex, StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidOperationException(string.Format("GameServer_ManifestChecksumMismatch".GetLocalized(),
-                    url));
+                    new Uri(url).GetLeftPart(UriPartial.Path)));
             }
         }
 
@@ -254,7 +266,7 @@ public sealed class SophonBuildClient
             {
                 return await attempt(i).ConfigureAwait(false);
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
                 throw;
             }
@@ -269,7 +281,8 @@ public sealed class SophonBuildClient
         }
 
         throw new InvalidOperationException(
-            string.Format("GameServer_ApiRequestFailed".GetLocalized(), url, lastException?.Message), lastException);
+            string.Format("GameServer_ApiRequestFailed".GetLocalized(), new Uri(url).Host,
+                lastException is OperationCanceledException ? "请求超时，请检查网络后重试" : lastException?.Message), lastException);
     }
 
     private static string BuildUrl(GameServerScheme scheme, SophonBranchPayload branch, bool predownload)

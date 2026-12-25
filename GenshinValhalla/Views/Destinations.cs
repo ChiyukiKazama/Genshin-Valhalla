@@ -32,7 +32,10 @@ public sealed partial class MainWindow
         button.Style=StyleFor(game ? "SafeToolCardButtonStyle" : "ToolCardButtonStyle");
         var description=new TextBlock { Style=StyleFor("SecondaryLabel"), Text=LocalText.Label(detail),
             FontSize=game ? 11 : 13,TextWrapping=TextWrapping.Wrap,MaxLines=2,TextTrimming=TextTrimming.CharacterEllipsis };
-        FrameworkElement symbol=Icon(glyph,game ? 22 : 24);
+        bool fluent=game && glyph is "\uF18D" or "\uEAC8";
+        var icon=Icon(glyph,fluent ? 27.5 : game ? 22 : 24);
+        if (fluent) icon.FontFamily=(FontFamily)Application.Current.Resources["FluentIconsFont"];
+        FrameworkElement symbol=icon;
         if (!game) symbol=new Border { Style=StyleFor("ToolIconBox"),Child=symbol };
         var label=Stack(4,Strong(LocalText.Label(title),game ? 14 : 17),description);
         label.VerticalAlignment=VerticalAlignment.Center;

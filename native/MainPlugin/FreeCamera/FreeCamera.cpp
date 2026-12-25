@@ -38,13 +38,39 @@ namespace FreeCamera
         std::atomic<unsigned> g_KeyResetGeneration{0};
         unsigned g_WindowKeyGeneration = 0; // Owned by the game window thread.
 
+        // Only the keys InputThread flies with; everything else (PrtSc, F-keys, plugin
+        // hotkeys, ...) keeps working. Covers the generic and left/right virtual keys
+        // because window messages and the low-level hook report them differently.
+        bool IsMovementKey(DWORD key)
+        {
+            switch (key)
+            {
+            case 'W': case 'A': case 'S': case 'D': case VK_SPACE:
+            case VK_SHIFT: case VK_LSHIFT: case VK_RSHIFT:
+            case VK_CONTROL: case VK_LCONTROL: case VK_RCONTROL:
+                return true;
+            default:
+                return false;
+            }
+        }
+
+        // Win/Alt chords such as Win+Shift+S or Alt+F1 belong to the system and overlays.
+        bool IsShortcutChordHeld()
+        {
+            return (GetAsyncKeyState(VK_LWIN) & 0x8000) != 0 ||
+                (GetAsyncKeyState(VK_RWIN) & 0x8000) != 0 ||
+                (GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
+        }
+
         bool IsFlightKey(DWORD key)
         {
             auto& config = Config::Get();
             return g_Active.load(std::memory_order_relaxed) &&
                 !g_Locked.load(std::memory_order_relaxed) &&
+                IsMovementKey(key) &&
                 key != static_cast<DWORD>(config.free_cam_key) &&
-                key != static_cast<DWORD>(config.free_cam_lock_key);
+                key != static_cast<DWORD>(config.free_cam_lock_key) &&
+                !IsShortcutChordHeld();
         }
 
         // Decides once per press; repeats and the release reuse that decision.
