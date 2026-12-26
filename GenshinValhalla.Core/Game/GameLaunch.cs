@@ -43,11 +43,7 @@ public static class GameLaunch
         var scheme = config.TryDetectCurrentScheme(folder);
         var args = profile.Arguments();
         if (usePlugins)
-        {
-            var plugins = PluginCatalog.Read(profile).Where(p => p.Enabled).ToList();
-            if (plugins.Count == 0) throw new InvalidOperationException("请先启用插件，或使用普通启动");
-            await PluginCatalog.VerifyAsync(plugins, config.TryGetGameVersion(folder), profile.ConflictScope);
-        }
+            await PluginCatalog.PrepareForLaunchAsync(profile,AppPaths.Plugins,config.TryGetGameVersion(folder));
         if (profile.Hdr != 0 && scheme != null)
         {
             using var key = Registry.CurrentUser.CreateSubKey(scheme.IsOversea ? @"Software\miHoYo\Genshin Impact" : @"Software\miHoYo\原神");

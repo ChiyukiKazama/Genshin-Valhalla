@@ -73,12 +73,21 @@ internal static class PluginCatalog
             throw new IOException("同一插件同时存在启用和禁用配置，请仅保留其中一份");
     }
 
-    public static List<LocalPlugin> Read(LocalProfile profile)
+    public static List<LocalPlugin> Read(LocalProfile profile) => Read(profile, AppPaths.Plugins);
+
+    internal static List<LocalPlugin> Read(LocalProfile profile, string library)
     {
-        var root = Directory.CreateDirectory(AppPaths.Plugins).FullName;
+        var root = Directory.CreateDirectory(library).FullName;
         var list = Scan(root).Select(p => Parse(p, root)).ToList();
         CheckUniqueConfigs(list);
         return list.OrderBy(p => profile.Order.IndexOf(p.Id) is int i && i >= 0 ? i : int.MaxValue).ThenBy(p => p.Id).ToList();
+    }
+
+    internal static async Task PrepareForLaunchAsync(LocalProfile profile, string library, string? gameVersion)
+    {
+        var enabled = Read(profile,library).Where(p => p.Enabled).ToList();
+        if (enabled.Count == 0) throw new InvalidOperationException("请先启用插件，或使用普通启动");
+        await VerifyAsync(enabled,gameVersion,profile.ConflictScope);
     }
 
     public static string[] Conflicts(IEnumerable<LocalPlugin> plugins,int scope)
@@ -124,14 +133,39 @@ internal static class PluginCatalog
                 Directory.CreateDirectory(path);
                 CopyFolder(item.FullName, path);
             }
-            else
+            else CopyContents(item.FullName,path);
+        }
+    }
+
+    // Do not copy the source's read-only flag. Installed settings must remain editable.
+    private static void CopyContents(string source,string destination)
+    {
+        using var input = File.OpenRead(source);
+        using var output = new FileStream(destination,FileMode.CreateNew,FileAccess.Write);
+        input.CopyTo(output);
+    }
+
+    private static void StageDll(string source,string destination)
+    {
+        var file = Path.GetFileName(source);
+        CopyContents(source,Path.Combine(destination,file));
+        string config = Path.Combine(destination,"config.ini");
+        var folder = Path.GetDirectoryName(source)!;
+        var companion = Path.Combine(folder,"config.ini");
+        if (!File.Exists(companion)) companion += ".disabled";
+        if (File.Exists(companion) && !File.GetAttributes(companion).HasFlag(FileAttributes.ReparsePoint))
+        {
+            // A standalone DLL selection must never pull in another plugin.
+            LocalPlugin? plugin = null;
+            try { plugin = Parse(companion,folder); }
+            catch (Exception ex) when (ex is InvalidDataException or DecoderFallbackException) { }
+            if (plugin?.Files is [var dll] && dll.Equals(source,StringComparison.OrdinalIgnoreCase))
             {
-                // Copy the contents, not the source's read-only flag. Configs must remain editable.
-                using var input = File.OpenRead(item.FullName);
-                using var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write);
-                input.CopyTo(output);
+                CopyContents(companion,config);
+                return;
             }
         }
+        File.WriteAllText(config,$"[General]\nName = {Path.GetFileNameWithoutExtension(file)}\nFile = {file}\n");
     }
 
     public static Task ImportAsync(string source) => ImportAsync(source, AppPaths.Plugins);
@@ -164,11 +198,7 @@ internal static class PluginCatalog
         {
             if (folder)
                 await Task.Run(() => CopyFolder(source, temp.FullName)).ConfigureAwait(false);
-            else if (source.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
-            {
-                File.Copy(source, Path.Combine(temp.FullName, Path.GetFileName(source)));
-                File.WriteAllText(Path.Combine(temp.FullName,"config.ini"), $"[General]\nName = {name}\nFile = {Path.GetFileName(source)}\n");
-            }
+            else if (source.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)) StageDll(source,temp.FullName);
             else await new PluginArchiveExtractor().ExtractAsync(source, temp.FullName).ConfigureAwait(false);
             var files = Scan(temp.FullName).Select(path => Parse(path,temp.FullName)).ToList();
             if (files.Count == 0 || files.Any(f => f.Files.Length == 0 || f.Files.Any(x => !File.Exists(x))))

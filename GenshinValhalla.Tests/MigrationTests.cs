@@ -60,7 +60,8 @@ public class MigrationTests
                     Assert.False(string.IsNullOrWhiteSpace(labels.GetValueOrDefault("UI."+key)));
                 Assert.DoesNotContain("UI.强制合并预下载",labels.Keys);
             }
-            foreach (var marker in new[]{"fufu","芙芙","瓦沙嘉","Vassaga","(DEV)","（DEV）","开发者"})
+            Assert.DoesNotContain(labels.Values,v=>System.Text.RegularExpressions.Regex.IsMatch(v,@"(?i)(fu|芙)\1"));
+            foreach (var marker in new[]{"瓦沙嘉","Vassaga","(DEV)","（DEV）","开发者"})
                 Assert.DoesNotContain(labels.Values,v=>v.Contains(marker,StringComparison.OrdinalIgnoreCase));
         }
     }
@@ -163,6 +164,16 @@ public class MigrationTests
             Assert.Same(two,b.Current);
         }
         finally {dir.Delete(true);}
+    }
+
+    [Theory]
+    [InlineData(0x054C,0x0CE6,true)]
+    [InlineData(0x054C,0x0DF2,true)]
+    [InlineData(0x054C,0x0001,false)]
+    [InlineData(0x045E,0x0DF2,false)]
+    public void RecognizesBothDualSenseModels(int vendor,int product,bool expected)
+    {
+        Assert.Equal(expected,GamepadButtonCatalog.IsDualSense((ushort)vendor,(ushort)product));
     }
 
     [Theory]

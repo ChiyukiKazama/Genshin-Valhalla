@@ -17,7 +17,9 @@ public sealed partial class MainWindow : Window
     private CommunityClient Community => accountClient.Value;
     private readonly SemaphoreSlim dialogs = new(1);
     private Session? session;
-    private bool signing, refreshing, starting, closing, initialized;
+    private bool signing, refreshing, starting, closing;
+    private Task? initialization;
+    private readonly TaskCompletionSource viewReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int page;
     private CancellationTokenSource? operation, startupVersionCheck;
     private readonly List<string> messages = [];
@@ -90,30 +92,41 @@ public sealed partial class MainWindow : Window
             mcp?.Dispose();
             StopWallpaper();
         };
-        Root.Loaded += async (_,_) =>
+        try { LoadAccounts(); }
+        catch { Status.Text = "无法读取本机米游社会话，请重新登录"; }
+        LoadCachedNote();
+        Root.Loaded += (_,_) => { if (AppWindow.IsVisible) InitializeView(); };
+    }
+
+    private void InitializeView()
+    {
+        if (viewReady.Task.IsCompleted) return;
+        Render();
+        _ = Guard(ApplyLook);
+        viewReady.TrySetResult();
+    }
+
+    // A tray-only launch must not wait for the first visible XAML frame.
+    private async Task InitializeServicesAsync()
+    {
+        await Guard(ApplyMcp);
+        if (profile.GamePath.Length == 0)
         {
-            if (initialized) return;
-            initialized = true;
-            try { LoadAccounts(); }
-            catch { Status.Text = "无法读取本机米游社会话，请重新登录"; }
-            LoadCachedNote();
-            Render();
-            await Guard(() => { ApplyLook(); ApplyMcp(); });
-            if (profile.GamePath.Length == 0)
+            await GuardAsync(async () =>
             {
-                profile.GamePath = await GamePathFinder.FindGamePathAsync() ?? "";
+                var found = await GamePathFinder.FindGamePathAsync();
+                if (IsExiting || profile.GamePath.Length != 0 || string.IsNullOrEmpty(found)) return;
+                profile.GamePath = found;
                 GameExeManager.CustomPath = profile.GamePath;
-                if (profile.GamePath.Length != 0 && page is 0 or 1) Render();
-            }
-            _ = GuardAsync(() => home.RefreshAsync(profile));
-            await Guard(ResumeGames);
-            await Guard(ApplyPriority);
-            await Guard(ConfigureFps);
-            _ = startup.RunAsync(profile, session != null, SignAsync, RefreshNoteAsync);
-            HandleCommand(Environment.GetCommandLineArgs().Skip(1));
-            // Maintenance commands already query the same endpoint.
-            if (operation == null) _ = CheckGameVersionOnStartupAsync();
-        };
+                if (viewReady.Task.IsCompleted && page is 0 or 1) Render();
+            });
+        }
+        if (IsExiting) return;
+        _ = GuardAsync(() => home.RefreshAsync(profile));
+        await Guard(ResumeGames);
+        await Guard(ApplyPriority);
+        await Guard(ConfigureFps);
+        _ = startup.RunAsync(profile, session != null, SignAsync, RefreshNoteAsync);
     }
 
     public void ShowMain()
@@ -121,19 +134,43 @@ public sealed partial class MainWindow : Window
         AppWindow.Show();
         if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } p) p.Restore();
         Activate();
+        // WinUI can raise Loaded before a tray-only window is ever shown.
+        if (Root.IsLoaded) InitializeView();
     }
 
-    internal void HandleCommand(IEnumerable<string> arguments)
+    internal async Task HandleCommandAsync(IEnumerable<string> arguments)
     {
-        foreach (string command in arguments)
+        var command = arguments.Select(arg => arg.Trim('"')).FirstOrDefault(arg =>
+            arg is "--launch" or "--plugins" or "--predownload" or "--game-update");
+        try
         {
-            switch (command.Trim('"'))
+            if (command == "--plugins")
             {
-                case "--launch": _ = GuardAsync(() => Launch(false)); return;
-                case "--plugins": _ = GuardAsync(() => Launch(true)); return;
-                case "--predownload": _ = GuardAsync(() => Maintain(Operation.Predownload)); return;
-                case "--game-update": _ = GuardAsync(() => Maintain(Operation.Update)); return;
+                if (!Tray.IsCreated) Tray.ForceCreate(false);
             }
+            else
+            {
+                ShowMain();
+                await viewReady.Task;
+            }
+            bool first = initialization == null;
+            await (initialization ??= InitializeServicesAsync());
+            if (IsExiting) return;
+            // Maintenance commands already query the same endpoint.
+            if (first && command is not ("--predownload" or "--game-update")) _ = CheckGameVersionOnStartupAsync();
+            switch (command)
+            {
+                case "--launch": await Launch(false); break;
+                case "--plugins": await Launch(true); break;
+                case "--predownload": await Maintain(Operation.Predownload); break;
+                case "--game-update": await Maintain(Operation.Update); break;
+            }
+        }
+        catch (Exception ex)
+        {
+            if (IsExiting) return;
+            if (command == "--plugins") ShowMain();
+            Status.Text = ex is OperationCanceledException ? "已取消" : ex.Message;
         }
     }
 
@@ -150,6 +187,7 @@ public sealed partial class MainWindow : Window
             configWatcher?.Dispose();
             configWatcher=null;
             sidebarChoice=null;
+            activeAccentPicker=null;
             accountStats=null;
             settingAnchors.Clear();
             searchRows.Clear();

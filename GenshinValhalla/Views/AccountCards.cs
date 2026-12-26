@@ -25,7 +25,7 @@ public sealed partial class MainWindow
         SignStateButton.Click+=async (_,_)=>await GuardAsync(ShowSignDetails);
         CheckinRefreshButton.Click+=async (_,_)=>await GuardAsync(RefreshLoginAsync);
         CheckinButton.Click+=async (_,_)=>await GuardAsync(session==null ? AddAccount : SignAsync);
-        DailyNoteRefreshButton.Click+=async (_,_)=>await GuardAsync(session?.Current==null ? AccountMenu : RefreshNoteAsync);
+        DailyNoteRefreshButton.Click+=async (_,_)=>await GuardAsync(RefreshNoteFromUiAsync);
         CheckinButton.SizeChanged+=(_,e)=>
         {
             var side=e.NewSize.Height;
@@ -168,6 +168,8 @@ public sealed partial class MainWindow
         ToolTipService.SetToolTip(DailyNoteCard,home.Note);
         ToolTipService.SetToolTip(NoteHeading,home.Note);
     }
+
+    private Task RefreshNoteFromUiAsync() => session?.Current==null ? AccountMenu() : RefreshNoteAsync();
 
     private async Task RefreshNoteAsync()
     {

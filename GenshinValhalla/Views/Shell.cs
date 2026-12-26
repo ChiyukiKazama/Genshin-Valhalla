@@ -322,7 +322,14 @@ public sealed partial class MainWindow
     private FrameworkElement SwitchRow(string title,string detail,bool enabled,Action<bool> changed,string glyph="\uF560")
     {
         var toggle=new ToggleSwitch { IsOn=enabled,OnContent="",OffContent="",MinWidth=0,Width=48 };
-        toggle.Toggled += async (_,_) => await Guard(() => { changed(toggle.IsOn); Save(); });
+        toggle.Toggled += async (_,_) => await Guard(() =>
+        {
+            if (toggle.IsOn==enabled) return;
+            try { changed(toggle.IsOn); }
+            catch { toggle.IsOn=enabled; throw; }
+            enabled=toggle.IsOn;
+            Save();
+        });
         return Setting(title,toggle,detail,glyph);
     }
 

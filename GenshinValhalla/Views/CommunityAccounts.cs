@@ -233,7 +233,7 @@ public sealed partial class MainWindow
             manage.Style=StyleOf("NoteToolbarButtonStyle");
             manage.Content=Line(8,Icon("\uE77B",14),Text(LocalText.Label("管理账号与角色"),12));
             manage.HorizontalAlignment=HorizontalAlignment.Left;
-            var refresh=ButtonFor("刷新便笺",RefreshNoteAsync);
+            var refresh=ButtonFor("刷新便笺",RefreshNoteFromUiAsync);
             refresh.Style=StyleOf("NoteToolbarButtonStyle");
             refresh.Content=Line(8,Icon("\uE72C",14),Text(LocalText.Label("刷新便笺"),12));
             var tools=Pair(manage,refresh);

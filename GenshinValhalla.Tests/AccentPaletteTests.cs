@@ -7,6 +7,55 @@ public class AccentPaletteTests
 {
     private static Color Rgb(int rgb) => Color.FromArgb(255, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
 
+    [Fact]
+    public void AllSixteenPresetsRoundTripWithoutLosingTheirHue()
+    {
+        Assert.Equal(16, AccentPalette.Presets.Distinct().Count());
+        Assert.Equal(16, AccentPalette.Presets.Length);
+        foreach (var preset in AccentPalette.Presets)
+        {
+            Assert.True(AccentPalette.TryParse("#"+preset.ToLowerInvariant(), out var color));
+            Assert.Equal(preset, AccentPalette.Hex(color));
+            Assert.Equal(255, color.A);
+            Assert.True(Contrast(color, AccentPalette.OnAccent(color)) >= 4.5);
+        }
+    }
+
+    [Theory]
+    [InlineData(" #Ab3 ", "AABB33")]
+    [InlineData("0078d7", "0078D7")]
+    [InlineData("000", "000000")]
+    [InlineData("##abc", null)]
+    [InlineData("#1234", null)]
+    [InlineData("12345g", null)]
+    [InlineData("FF0078D7", "0078D7")]
+    [InlineData("#800078d7", "800078D7")]
+    [InlineData("00000000", "00000000")]
+    [InlineData("#012345678", null)]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public void ParsesAndNormalizesPickerHexValues(string? input, string? expected)
+    {
+        Assert.Equal(expected != null, AccentPalette.TryParse(input, out var color));
+        if (expected != null) Assert.Equal(expected, AccentPalette.Hex(color));
+    }
+
+    [Theory]
+    [InlineData(false, 0x2D2D2D)]
+    [InlineData(true, 0xE5E5E5)]
+    public void TransparentAccentsKeepControlsLegible(bool light, int background)
+    {
+        foreach (byte alpha in new byte[] { 0, 1, 32, 128, 254 })
+        {
+            var color = Color.FromArgb(alpha, 0, 120, 215);
+            var shade = AccentPalette.Shade(color, light ? -.15f : .3f);
+            Assert.Equal(alpha, shade.A);
+            var visible = AccentPalette.ForSurface(shade, light, 4.5);
+            Assert.Equal(255, visible.A);
+            Assert.True(Contrast(visible, Rgb(background)) >= 4.5);
+        }
+    }
+
     [Theory]
     [InlineData(0x0078D7, 0x268CDD, 0x4CA0E3, 0x72B4E9, 0x0066B6, 0x005496, 0x004276)]
     [InlineData(0xE81123, 0xEB3444, 0xEE5865, 0xF27C86, 0xC50E1D, 0xA20B18, 0x7F0913)]

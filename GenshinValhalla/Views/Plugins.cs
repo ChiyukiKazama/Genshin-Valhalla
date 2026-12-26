@@ -50,9 +50,8 @@ public sealed partial class MainWindow
 
     private void SetAll(bool enabled)
     {
-        foreach (var plugin in PluginCatalog.Read(profile)) plugin.SetEnabled(enabled);
-        Save();
-        Render();
+        try { foreach (var plugin in PluginCatalog.Read(profile)) plugin.SetEnabled(enabled); }
+        finally { Render(); }
     }
 
     private ToggleSwitch InjectionSwitch()
@@ -73,11 +72,15 @@ public sealed partial class MainWindow
             SymbolButton("打开目录","\uE8B7",()=>Guard(()=>OpenFolder(AppPaths.Plugins))));
         ListViewModeButton.IsChecked=!profile.PluginGrid;
         GridViewModeButton.IsChecked=profile.PluginGrid;
-        var caption=Muted("启动游戏时加载已启用的插件");
+        var injection=InjectionSwitch();
+        var caption=Muted("");
+        void UpdateCaption() => caption.Text=injection.IsOn ? "启动游戏时加载已启用的插件" : "首页当前为普通启动，不加载插件";
+        UpdateCaption();
+        injection.Toggled+=(_,_)=>UpdateCaption();
         caption.FontSize=11;
         var heading=Strong(LocalText.Label("启用注入"));
         heading.HorizontalAlignment=HorizontalAlignment.Right;
-        Tabs.Children.Add(Line(12,Stack(1,heading,caption),InjectionSwitch()));
+        Tabs.Children.Add(Line(12,Stack(1,heading,caption),injection));
         var plugins=PluginCatalog.Read(profile);
         if (plugins.Count==0) Body.Children.Add(Muted("暂无本地插件"));
         var cards=new ActionRows {ColumnGap=16,RowGap=16};
@@ -138,8 +141,9 @@ public sealed partial class MainWindow
             AutomationProperties.SetName(toggle,label);
             toggle.Toggled+=async (_,_)=>await Guard(()=>
             {
-                item.SetEnabled(toggle.IsOn);
-                Save();
+                if (toggle.IsOn==item.Enabled) return;
+                try { item.SetEnabled(toggle.IsOn); }
+                catch { toggle.IsOn=item.Enabled; throw; }
                 Render();
             });
             var edit=ButtonFor("插件设置",()=>EditConfig(item));
@@ -307,6 +311,13 @@ public sealed partial class MainWindow
         filters.Margin=new Thickness(0,0,0,12);
         Toolbar.Children.Add(filters);
 
+        var editable=settings.Where(p=>p.Value.ContainsKey("Value") && !p.Key.Equals("General",StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (editable.Length==0)
+        {
+            search.Visibility=group.Visibility=Visibility.Collapsed;
+            Body.Children.Add(Muted("此插件没有可编辑的配置项。如插件附带 config.ini，请导入包含该文件和 DLL 的文件夹或压缩包。"));
+            return;
+        }
         Body.Children.Add(PresetStrip(item));
         var fields=new List<(string Key,string Id,string Label,FrameworkElement Row)>();
         var gamepads=new List<Action<GamepadFamilies>>();
@@ -344,7 +355,7 @@ public sealed partial class MainWindow
             empty.Visibility=Show(!pinned && !regular);
             Scroll.ChangeView(null,0,null,true);
         }
-        foreach (var (key,data) in settings.Where(p=>p.Value.ContainsKey("Value") && !p.Key.Equals("General",StringComparison.OrdinalIgnoreCase)))
+        foreach (var (key,data) in editable)
         {
             var label=data.GetValueOrDefault("Name",key);
             var id=item.Id+"/"+key;

@@ -37,6 +37,28 @@ public sealed partial class MainWindow
 
     private AutoSuggestBox SettingsSearch()
     {
+        // Read the catalog only when a search starts, once per visit to Settings.
+        Dictionary<string,LocalPlugin>? plugins = null;
+        IEnumerable<string> FindPlugins(string query)
+        {
+            if (plugins == null)
+            {
+                plugins = [];
+                try
+                {
+                    foreach (var item in PluginCatalog.Read(profile))
+                        if (!item.Id.Equals("Main",StringComparison.OrdinalIgnoreCase))
+                            plugins[$"{DisplayPlugin(item)}  ·  插件设置 · {item.Id}"] = item;
+                }
+                catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
+                {
+                    DebugLog.Info(nameof(MainWindow), $"Plugin search unavailable: {ex.Message}");
+                }
+            }
+            return plugins.Where(p => p.Key.Contains(query,StringComparison.OrdinalIgnoreCase)
+                || p.Value.Name.Contains(query,StringComparison.OrdinalIgnoreCase)).Select(p => p.Key);
+        }
+
         var search = new AutoSuggestBox
         {
             PlaceholderText = "SettingsSearchPlaceholder".GetLocalized(), QueryIcon = Icon("\uE721",14),
@@ -48,9 +70,10 @@ public sealed partial class MainWindow
             var query = search.Text.Trim();
             search.ItemsSource = query.Length == 0 ? null : FindSettings(query).Select(row => row.Caption)
                 .Concat(SettingLinks.Keys.Where(key => key.Contains(query,StringComparison.OrdinalIgnoreCase)))
+                .Concat(FindPlugins(query))
                 .Take(12).ToArray();
         };
-        search.QuerySubmitted += (_,args) =>
+        search.QuerySubmitted += async (_,args) =>
         {
             var chosen = args.ChosenSuggestion as string;
             var query = args.QueryText.Trim();
@@ -63,8 +86,16 @@ public sealed partial class MainWindow
             }
             var link = SettingLinks.FirstOrDefault(p => chosen == null
                 ? p.Key.Contains(query,StringComparison.OrdinalIgnoreCase) : p.Key == chosen);
-            if (link.Key == null) { Status.Text = "没有找到匹配的设置"; return; }
-            Navigate(link.Value.Page,link.Value.Tab);
+            if (link.Key != null)
+            {
+                if (link.Value.Page==5) await GuardAsync(()=>EditConfig(MainPlugin()));
+                else Navigate(link.Value.Page,link.Value.Tab);
+                return;
+            }
+            var caption = chosen ?? FindPlugins(query).FirstOrDefault();
+            if (caption != null && plugins != null && plugins.TryGetValue(caption,out var plugin))
+                await GuardAsync(()=>EditConfig(plugin));
+            else Status.Text = "没有找到匹配的设置";
         };
         return search;
     }

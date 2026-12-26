@@ -37,10 +37,10 @@ public partial class App : Application
         catch (Exception error) { RecordFailure(error); throw; }
         instance.Activated += (_, activation) => window.DispatcherQueue.TryEnqueue(() =>
         {
-            window.ShowMain();
-            if (activation.Data is Windows.ApplicationModel.Activation.ILaunchActivatedEventArgs launch)
-                window.HandleCommand(launch.Arguments.Split(' '));
+            var arguments = activation.Data is Windows.ApplicationModel.Activation.ILaunchActivatedEventArgs launch
+                ? launch.Arguments.Split(' ', StringSplitOptions.RemoveEmptyEntries) : [];
+            _ = window.HandleCommandAsync(arguments);
         });
-        window.Activate();
+        _ = window.HandleCommandAsync(Environment.GetCommandLineArgs().Skip(1));
     }
 }

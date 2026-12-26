@@ -69,7 +69,8 @@ public sealed partial class MainWindow
                     if (await SaveFile("UIGF",".json") is string file) File.Copy(archives[archive.SelectedIndex],file,true);
                 }),("导出筛选图表",async () =>
                 {
-                    if (filtered.Count > 0 && await SaveFile("祈愿统计",".svg") is string file)
+                    if (filtered.Count == 0) throw new InvalidOperationException("没有可导出的祈愿记录，请调整筛选条件。");
+                    if (await SaveFile("祈愿统计",".svg") is string file)
                         await File.WriteAllTextAsync(file,WishHistory.Chart(filtered));
                 })));
             }

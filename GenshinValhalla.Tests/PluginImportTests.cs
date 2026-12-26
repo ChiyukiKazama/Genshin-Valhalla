@@ -52,6 +52,42 @@ public sealed class PluginImportTests : IDisposable
         Assert.Equal(Config,File.ReadAllText(Path.Combine(Library,"Release","Demo","config.ini.disabled")));
     }
 
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(null, true)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task IndependentPluginNeedsOnlyItsOwnFiles(bool? mainEnabled, bool nested)
+    {
+        var profile = new LocalProfile();
+        string source = MakeSource("手柄 按键");
+        File.WriteAllText(Path.Combine(source,"config.ini"),
+            "[General]\nName=手柄\nFile=Demo.dll\nGameVersion=7.3\n[Binding]\nType=enum\nOptionsSource=gamepad\nValue=View\n");
+        if (nested) ZipFile.CreateFromDirectory(source,source+".zip",CompressionLevel.Fastest,true);
+        await PluginCatalog.ImportAsync(nested ? source+".zip" : source,Library);
+        var plugin = Assert.Single(PluginCatalog.Read(profile,Library));
+        profile.ApplyPluginChanges(plugin,new() { ["Binding"]="Touchpad" });
+        plugin.SetEnabled(true);
+        if (mainEnabled.HasValue)
+        {
+            string main = Directory.CreateDirectory(Path.Combine(Library,"Main")).FullName;
+            File.WriteAllText(Path.Combine(main,mainEnabled.Value ? "config.ini" : "config.ini.disabled"),
+                "[General]\nFile=MainPlugin.dll\n");
+            File.WriteAllText(Path.Combine(main,"MainPlugin.dll"),"fixture");
+        }
+
+        string[] Entries() => Directory.GetFileSystemEntries(Library,"*",SearchOption.AllDirectories).Order().ToArray();
+        var before = Entries();
+        var config = File.ReadAllBytes(Path.Combine(Path.GetDirectoryName(plugin.Config)!,"config.ini"));
+        await PluginCatalog.PrepareForLaunchAsync(profile,Library,"7.3.0");
+        Assert.Equal(before,Entries());
+        var active = PluginCatalog.Read(profile,Library).Single(p=>p.Id==plugin.Id);
+        Assert.True(active.Enabled);
+        Assert.Equal(config,File.ReadAllBytes(active.Config));
+        Assert.Equal("Touchpad",PluginOptions.Read(active)["Binding"]);
+        await Assert.ThrowsAsync<InvalidOperationException>(()=>PluginCatalog.PrepareForLaunchAsync(profile,Library,"7.2.0"));
+    }
+
     [Fact]
     public async Task StandaloneDllKeepsGeneratedConfig()
     {
@@ -61,6 +97,32 @@ public sealed class PluginImportTests : IDisposable
         var plugin=PluginCatalog.Parse(Path.Combine(Library,"Demo","config.ini.disabled"),Library);
         Assert.False(plugin.Enabled);
         Assert.Equal("fixture",File.ReadAllText(Assert.Single(plugin.Files)));
+    }
+
+    [Fact]
+    public async Task SelectingDllPreservesItsMatchingSettingsButNotOtherFiles()
+    {
+        string folder=MakeSource("Package");
+        await PluginCatalog.ImportAsync(Path.Combine(folder,"Demo.dll"),Library);
+        var installed=Assert.Single(PluginCatalog.Read(new(),Library));
+        Assert.False(installed.Enabled);
+        Assert.Equal("37",PluginOptions.Read(installed)["Option"]);
+        Assert.Equal(Config,File.ReadAllText(installed.Config));
+        Assert.False(Directory.Exists(Path.Combine(Library,"Demo","Assets")));
+    }
+
+    [Theory]
+    [InlineData("Other.dll")]
+    [InlineData("Demo.dll\nFile = Other.dll")]
+    [InlineData(@"..\Other.dll")]
+    public async Task SelectingDllIgnoresUnrelatedOrMultiPluginIni(string file)
+    {
+        string folder=MakeSource("Package");
+        File.WriteAllText(Path.Combine(folder,"config.ini"),Config.Replace("Demo.dll",file));
+        await PluginCatalog.ImportAsync(Path.Combine(folder,"Demo.dll"),Library);
+        var installed=Assert.Single(PluginCatalog.Read(new(),Library));
+        Assert.Empty(PluginOptions.Read(installed));
+        Assert.Equal("Demo.dll",Path.GetFileName(Assert.Single(installed.Files)));
     }
 
     [Fact]

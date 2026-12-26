@@ -23,8 +23,7 @@ public static class GamepadButtonCatalog
         new("Up", "Up"), new("Down", "Down"), new("Left", "Left"), new("Right", "Right")
     ];
 
-
-    public static bool IsDualSense(ushort vendor, ushort product) => vendor == 0x054C && product == 0x0CE6;
+    public static bool IsDualSense(ushort vendor, ushort product) => vendor == 0x054C && product is 0x0CE6 or 0x0DF2;
 
     public static string Role(string value)
     {

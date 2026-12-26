@@ -30,6 +30,9 @@ public sealed partial class MainWindow
         Wallpaper.Source = null;
     }
 
+    private static IEnumerable<string> BackgroundImages(string folder) =>
+        Directory.EnumerateFiles(folder).Where(p => Path.GetExtension(p).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png" or ".bmp");
+
     private void ApplyLook()
     {
         Root.RequestedTheme = (ElementTheme)profile.Theme;
@@ -51,9 +54,8 @@ public sealed partial class MainWindow
         }
         if (Directory.Exists(profile.Background))
         {
-            var images = Directory.EnumerateFiles(profile.Background)
-                .Where(p => Path.GetExtension(p).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png" or ".bmp").ToArray();
-            if (images.Length == 0) return;
+            var images = BackgroundImages(profile.Background).ToArray();
+            if (images.Length == 0) throw new InvalidOperationException("轮播文件夹中没有 JPG、PNG 或 BMP 图片。");
             int index = 0;
             void Next() => Wallpaper.Source = new BitmapImage(new Uri(images[index++ % images.Length]));
             Next();
@@ -226,7 +228,8 @@ public sealed partial class MainWindow
         ["桌面快捷方式"]=(7,0),
         ["游戏账号 · 切换账号"]=(1,2),["识屏扫码 · 同步米游社头像"]=(6,0),
         ["切换服务器 · 转服 · 渠道"]=(1,0),["安装 · 清理分块缓存"]=(1,3),
-        ["主插件 · 快捷键 · UID · 每日委托 · 锻造 · 树脂奖励 · 手柄"]=(5,0),
+        ["主插件 · 快捷键 · UID · 每日委托 · 锻造 · 树脂奖励"]=(5,0),
+        ["插件管理 · 添加插件"]=(2,0),
         ["配置预设 · 游戏画质 · 快速预设"]=(5,0),["FPS · 热键"]=(4,5),
         ["祈愿记录 · UIGF · 抽卡"]=(3,1),
         ["系统诊断"]=(3,2),["每日游戏时长"]=(3,3)
@@ -326,8 +329,7 @@ public sealed partial class MainWindow
             themes.Children.Add(radio);
         }
         var appearance=Stack(0,Setting("应用主题",new Grid(),"选择启动器的浅色或深色外观。","\uE452"),themes);
-        Card("外观与语言",appearance,
-            Setting("主题强调色",AccentPicker(),"用于启动按钮、选中项和开关等控件。","\uF595"),
+        Card("外观与语言",appearance,AccentPicker(),
             Setting("窗口材质",Choice("",["关闭","云母","亚克力"],profile.Backdrop,i=>{profile.Backdrop=i; ApplyLook();}),
                 "控制窗口背景的透明效果。","\uEF26"),
             Setting("维护与界面语言",Choice("",names,Array.IndexOf(languages,profile.Language),i=>
@@ -351,6 +353,8 @@ public sealed partial class MainWindow
 
     private void SetBackground(string path,bool plain=false)
     {
+        if (Directory.Exists(path) && !BackgroundImages(path).Any())
+            throw new InvalidOperationException("轮播文件夹中没有 JPG、PNG 或 BMP 图片，已保留原背景。");
         profile.PlainHome=plain;
         profile.Background=path;
         Save();

@@ -6,8 +6,8 @@ namespace GenshinValhalla;
 public sealed partial class MainWindow
 {
     private readonly UISettings systemColors = new();
-    private readonly SolidColorBrush accentPreview = new();
-    internal Color AccentColor => accentPreview.Color;
+    private Controls.ColorPickerButton? activeAccentPicker;
+    internal Color AccentColor { get; private set; }
 
     private void ConfigureAccent()
     {
@@ -20,13 +20,11 @@ public sealed partial class MainWindow
 
     private void ApplyAccent()
     {
-        uint rgb=0;
-        bool custom=profile.AccentColor is { Length:6 } hex &&
-            uint.TryParse(hex,System.Globalization.NumberStyles.AllowHexSpecifier,null,out rgb);
-        var accent=custom ? Color.FromArgb(255,(byte)(rgb>>16),(byte)(rgb>>8),(byte)rgb)
-            : systemColors.GetColorValue(UIColorType.Accent);
-        accentPreview.Color=accent;
-        LaunchButtonOverlayBorder.Background=new SolidColorBrush(Color.FromArgb(102,accent.R,accent.G,accent.B));
+        bool custom=AccentPalette.TryParse(profile.AccentColor,out var accent);
+        if (!custom) accent=systemColors.GetColorValue(UIColorType.Accent);
+        AccentColor=accent;
+        activeAccentPicker?.SetColor(accent,!custom);
+        LaunchButtonOverlayBorder.Background=new SolidColorBrush(Color.FromArgb((byte)(accent.A*.4),accent.R,accent.G,accent.B));
 
         Color Shade(UIColorType systemShade,float amount) =>
             custom ? AccentPalette.Shade(accent,amount) : systemColors.GetColorValue(systemShade);
@@ -66,33 +64,32 @@ public sealed partial class MainWindow
             Set("AccentTextFillColorPrimaryBrush",AccentPalette.ForSurface(primary,light,4.5));
             Set("AccentTextFillColorSecondaryBrush",AccentPalette.ForSurface(secondary,light,4.5));
             Set("AccentTextFillColorTertiaryBrush",AccentPalette.ForSurface(fillShade,light,4.5));
-            Set("AccentFillColorSelectedTextBackgroundBrush",accent);
-            Set("TextOnAccentFillColorSelectedTextBrush",AccentPalette.OnAccent(accent));
+            var selection=accent.A==255 ? accent : AccentPalette.ForSurface(accent,light,3);
+            Set("AccentFillColorSelectedTextBackgroundBrush",selection);
+            Set("TextOnAccentFillColorSelectedTextBrush",AccentPalette.OnAccent(selection));
             Set("TextOnAccentFillColorPrimaryBrush",foreground);
             Set("TextOnAccentFillColorSecondaryBrush",Color.FromArgb(220,foreground.R,foreground.G,foreground.B));
         }
         screenQrWindow?.ApplyLauncherTheme();
     }
 
-    private SplitButton AccentPicker()
+    private StackPanel AccentPicker()
     {
-        string Caption() => string.IsNullOrEmpty(profile.AccentColor)
-            ? LocalText.Label("跟随系统") : "#"+profile.AccentColor;
-        var caption=Text(Caption());
+        var picker=activeAccentPicker=new Controls.ColorPickerButton();
+        var reset=new Button { Content=LocalText.Label("跟随系统"), MinHeight=38 };
+        reset.IsEnabled=AccentPalette.TryParse(profile.AccentColor,out _);
+        picker.SetColor(AccentColor,!reset.IsEnabled);
         void Change(string hex)
         {
+            if (hex==profile.AccentColor) return;
             profile.AccentColor=hex;
+            reset.IsEnabled=hex.Length>0;
             ApplyAccent();
-            caption.Text=Caption();
             Save();
         }
-        var choice=SplitAction("主题强调色",async ()=>
-        {
-            var picker=new ColorPicker { Color=AccentColor, IsAlphaEnabled=false };
-            if (await Dialog(LocalText.Label("主题强调色"),new ScrollViewer {Content=picker,MaxHeight=390},"保存"))
-                Change($"{picker.Color.R:X2}{picker.Color.G:X2}{picker.Color.B:X2}");
-        },("跟随系统",()=>Guard(()=>Change(""))));
-        choice.Content=Line(8,new Border { Background=accentPreview, Width=18, Height=18, CornerRadius=new CornerRadius(9) },caption);
-        return choice;
+        picker.ColorPicked+=color=>Change(AccentPalette.Hex(color));
+        reset.Click+=(_,_)=>Change("");
+        var row=Setting("主题强调色",Line(8,picker,reset),"用于启动按钮、选中项和开关等控件。","\uF595");
+        return Stack(0,row,picker.Presets);
     }
 }

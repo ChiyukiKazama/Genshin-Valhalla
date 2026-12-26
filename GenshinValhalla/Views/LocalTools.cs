@@ -74,7 +74,8 @@ public sealed partial class MainWindow
                 using (var process=Process.GetProcessById(game.Pid))
                     return game.Started==(DateTimeOffset)process.StartTime && process.CloseMainWindow();
             case "read_crash_log":
-                return File.ReadLines(Storage.PathFor("startup.log")).FirstOrDefault() ?? "";
+                var log=Storage.PathFor("startup.log");
+                return (File.Exists(log) ? File.ReadLines(log).FirstOrDefault() : null) ?? "暂无异常记录";
             case "get_gacha_records":
             case "get_gacha_overview":
             case "search_gacha_pools":

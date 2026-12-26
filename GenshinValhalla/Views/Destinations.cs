@@ -172,7 +172,7 @@ public sealed partial class MainWindow
         heading.ColumnSpacing=16;
         var actions=Stack(8,
             AccountAction("签到","\uF21C",SignAsync,true),
-            AccountAction("刷新便笺","\uE72C",RefreshNoteAsync),
+            AccountAction("刷新便笺","\uE72C",RefreshNoteFromUiAsync),
             AccountAction("管理账号与角色","\uE77B",AccountMenu),
             AccountAction("添加账号","\uE710",AddAccount),
             AccountAction("签到项目","\uE713",CheckinOptions),
