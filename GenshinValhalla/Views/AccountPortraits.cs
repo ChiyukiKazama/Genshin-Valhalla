@@ -94,11 +94,11 @@ public sealed partial class MainWindow
             if (!sync || !Active()) return;
             var avatar=await WithRenewal(user,s=>Community.GetAvatarAsync(s,profile.ShowAvatarPendant,token));
             if (Active()) await ShowPortrait(avatar,true);
-            if (manual && Active()) Status.Text="Avatar_Updated".GetLocalized();
+            if (manual && Active()) ShowNotice("Avatar_Updated".GetLocalized(),InfoBarSeverity.Success);
         }
         catch (Exception)
         {
-            if (manual && Active()) Status.Text="Avatar_SyncFailed".GetLocalized();
+            if (manual && Active()) ShowNotice("Avatar_SyncFailed".GetLocalized(),InfoBarSeverity.Error);
         }
         finally
         {

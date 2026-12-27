@@ -23,14 +23,14 @@ public sealed partial class MainWindow
                 var previous=PluginOptions.Read(item).GetValueOrDefault("TargetFps","60");
                 ApplyFps(item,profile.QuickFps.Resolve(code,int.Parse(previous)));
             });
-        }),code=>Status.Text=$"{VirtualKeyLabel.FromCode(code)} 已被占用，未注册该调帧键");
+        }),code=>ShowNotice($"{VirtualKeyLabel.FromCode(code)} 已被占用，未注册该调帧键",InfoBarSeverity.Error));
     }
 
     private void ApplyFps(LocalPlugin item,int fps)
     {
         profile.ApplyPluginChanges(item,new Dictionary<string,string> {["FpsUnlock"]="1",["TargetFps"]=fps.ToString()});
         Save();
-        Status.Text=$"主插件目标帧率已设为 {fps}";
+        ShowNotice($"主插件目标帧率已设为 {fps}",InfoBarSeverity.Success);
     }
 
     private void FpsPage()
@@ -62,7 +62,7 @@ public sealed partial class MainWindow
             draft.Validate();
             profile.QuickFps=draft;
             Save();
-            Status.Text="已保存调帧设置";
+            ShowNotice("已保存调帧设置",InfoBarSeverity.Success);
             ConfigureFps();
             Render();
         }),"点击按键框后按下新键，退格键清除绑定。","\uF4B8"));

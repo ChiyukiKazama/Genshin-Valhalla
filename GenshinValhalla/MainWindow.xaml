@@ -483,6 +483,15 @@
                 <Style x:Key="PanelStyle" TargetType="Border" BasedOn="{StaticResource SettingsCardStyle}">
                     <Setter Property="Padding" Value="0" />
                 </Style>
+                <Style x:Key="NoticeCardStyle" TargetType="Border">
+                    <Setter Property="HorizontalAlignment" Value="Right" />
+                    <Setter Property="RenderTransformOrigin" Value="1,1" />
+                    <Setter Property="Background" Value="{ThemeResource AcrylicInAppFillColorDefaultBrush}" />
+                    <Setter Property="BorderBrush" Value="{ThemeResource SurfaceStrokeColorFlyoutBrush}" />
+                    <Setter Property="BorderThickness" Value="1" />
+                    <Setter Property="CornerRadius" Value="14" />
+                    <Setter Property="Padding" Value="16,8,8,8" />
+                </Style>
                 <Style x:Key="ShortcutStyle" TargetType="Button">
                     <Setter Property="Width" Value="36"/>
                     <Setter Property="BorderThickness" Value="0"/>
@@ -689,7 +698,7 @@
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
             </NavigationView.FooterMenuItems>
-            <Grid RowDefinitions="*,Auto" Margin="0,40,0,0">
+            <Grid Margin="0,40,0,0">
                 <ScrollViewer x:Name="Scene" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled"
                               HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
                     <Grid x:Name="HomeLayout" MinHeight="495" ColumnDefinitions="Auto,*" RenderTransformOrigin="0.5,0.5">
@@ -982,7 +991,7 @@
                                 <Button.Shadow>
                                     <ThemeShadow />
                                 </Button.Shadow>
-                                <Grid>
+                                <Grid MinWidth="208">
                                     <Border
                                         Background="{ThemeResource LaunchButtonBackgroundBrush}"
                                         BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
@@ -999,9 +1008,10 @@
                                         CornerRadius="24" />
                                     <StackPanel
                                         Padding="36,18"
+                                        HorizontalAlignment="Center"
                                         Orientation="Horizontal"
                                         Spacing="12">
-                                        <ProgressRing x:Name="Launching" Visibility="Collapsed" Width="20" Height="20" IsActive="False" />
+                                        <ProgressRing x:Name="Launching" Visibility="Collapsed" Width="20" Height="20" Foreground="White" IsActive="False" />
                                         <FontIcon x:Name="LaunchGlyph" Glyph="&#xE768;" FontSize="20" Foreground="White" />
                                         <TextBlock x:Name="LaunchLabel" VerticalAlignment="Center" FontSize="16" FontWeight="SemiBold" Foreground="White"/>
                                     </StackPanel>
@@ -1189,6 +1199,26 @@
                             <local:ActionRows x:Name="Tabs" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                         </Grid>
                         <StackPanel Grid.Row="1">
+                            <Grid x:Name="ConfigHeader" Visibility="Collapsed" ColumnDefinitions="*,Auto"
+                                  ColumnSpacing="12" Margin="0,0,6,16">
+                                <ContentPresenter x:Name="ConfigCommands" HorizontalContentAlignment="Stretch"/>
+                                <Button x:Name="ConfigLaunchButton" Grid.Column="1" Style="{StaticResource AccentButtonStyle}"
+                                        Padding="14,6" CornerRadius="8" MinWidth="146" MaxWidth="200">
+                                    <Button.Resources>
+                                        <SolidColorBrush x:Key="AccentButtonBackgroundDisabled" Color="{ThemeResource SubtleFillColorSecondary}"/>
+                                        <SolidColorBrush x:Key="AccentButtonForegroundDisabled" Color="{ThemeResource TextFillColorPrimary}"/>
+                                    </Button.Resources>
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                        <ProgressRing x:Name="ConfigLaunching" Width="16" Height="16" IsActive="False"
+                                                      Visibility="Collapsed"/>
+                                        <FontIcon x:Name="ConfigLaunchGlyph" FontSize="15"
+                                                  Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"/>
+                                        <FontIcon x:Name="ConfigRunning" Glyph="&#xE930;" FontSize="16" Visibility="Collapsed"
+                                                  Foreground="{ThemeResource SystemFillColorSuccessBrush}"/>
+                                        <TextBlock x:Name="ConfigLaunchLabel" Grid.Column="1" VerticalAlignment="Center" />
+                                    </Grid>
+                                </Button>
+                            </Grid>
                             <StackPanel x:Name="Toolbar"/>
                             <Grid x:Name="PluginCommands" Visibility="Collapsed" ColumnDefinitions="Auto,*" Margin="0,0,6,12">
                                 <ContentControl x:Name="PluginActions" VerticalAlignment="Center"/>
@@ -1247,19 +1277,39 @@
                         </ScrollViewer>
                     </Grid>
                 </Grid>
-                <Border x:Name="Feedback" Grid.Row="1" Visibility="Collapsed" Style="{StaticResource PanelStyle}"
-                        Margin="24,0,28,16" Padding="12,8" CornerRadius="10">
-                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-                        <StackPanel VerticalAlignment="Center" Spacing="6">
-                            <ProgressBar x:Name="Bar" Visibility="Collapsed"/>
-                            <TextBlock x:Name="Status" TextWrapping="Wrap" MaxLines="3" IsTextSelectionEnabled="True" VerticalAlignment="Center"/>
-                        </StackPanel>
-                        <Button x:Name="Cancel" Content="取消任务" Visibility="Collapsed" Grid.Column="1"/>
-                        <Button x:Name="Dismiss" Style="{StaticResource SubtleButtonStyle}" Padding="8" Grid.Column="2" AutomationProperties.Name="关闭提示">
-                            <FontIcon Glyph="&#xE711;" FontSize="12"/>
-                        </Button>
-                    </Grid>
-                </Border>
+                <StackPanel x:Name="Feedback" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                            Margin="0,0,24,24" MaxWidth="390" Spacing="10">
+                    <Border x:Name="Notice" Visibility="Collapsed" Style="{StaticResource NoticeCardStyle}" Translation="0,0,48">
+                        <Border.Shadow><ThemeShadow/></Border.Shadow>
+                        <Border.RenderTransform><CompositeTransform x:Name="NoticeOffset"/></Border.RenderTransform>
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                            <FontIcon x:Name="NoticeInfo" Glyph="&#xE946;" FontSize="18"
+                                      Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                            <FontIcon x:Name="NoticeSuccess" Glyph="&#xE930;" FontSize="18" Visibility="Collapsed"
+                                      Foreground="{ThemeResource SystemFillColorSuccessBrush}"/>
+                            <FontIcon x:Name="NoticeError" Glyph="&#xEA39;" FontSize="18" Visibility="Collapsed"
+                                      Foreground="{ThemeResource SystemFillColorCriticalBrush}"/>
+                            <TextBlock x:Name="Status" Grid.Column="1" TextWrapping="Wrap" MaxLines="4"
+                                       AutomationProperties.LiveSetting="Polite" IsTextSelectionEnabled="True" VerticalAlignment="Center"/>
+                            <Button x:Name="Dismiss" Grid.Column="2" Style="{StaticResource SubtleButtonStyle}"
+                                    Width="32" Height="32" Padding="0" CornerRadius="8">
+                                <FontIcon Glyph="&#xE711;" FontSize="12"/>
+                            </Button>
+                        </Grid>
+                    </Border>
+                    <Border x:Name="TaskProgress" Visibility="Collapsed" Style="{StaticResource NoticeCardStyle}"
+                            Width="390" Padding="16,12" Translation="0,0,48">
+                        <Border.Shadow><ThemeShadow/></Border.Shadow>
+                        <Border.RenderTransform><CompositeTransform x:Name="ProgressOffset"/></Border.RenderTransform>
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                            <StackPanel VerticalAlignment="Center" Spacing="8">
+                                <TextBlock x:Name="TaskStatus" TextWrapping="Wrap" MaxLines="3" IsTextSelectionEnabled="True"/>
+                                <ProgressBar x:Name="Bar"/>
+                            </StackPanel>
+                            <Button x:Name="Cancel" Grid.Column="1"/>
+                        </Grid>
+                    </Border>
+                </StackPanel>
             </Grid>
         </NavigationView>
         <Grid Height="40" VerticalAlignment="Top" Margin="80,0,0,0" x:Name="TitleStrip" ColumnDefinitions="*,Auto,Auto">

@@ -225,7 +225,7 @@ public sealed partial class MainWindow
                 if (!await Confirm($"切换到 {account.Name}？尚未保存的本机游戏登录状态将被替换。")) return;
                 using var lease=await GameServerOperation.EnterAsync(profile.DirectoryPath,default);
                 account.Apply(current.IsOversea);
-                Status.Text="已切换账号";
+                ShowNotice("已切换账号",InfoBarSeverity.Success);
             },
             ("修改备注",async ()=>
             {
@@ -263,7 +263,7 @@ public sealed partial class MainWindow
         shortcut.IconLocation = Environment.ProcessPath + ",0";
         shortcut.Arguments = plugins ? "--plugins" : "--launch";
         shortcut.Save();
-        Status.Text = "已创建 " + name;
+        ShowNotice("已创建 " + name,InfoBarSeverity.Success);
     }
 
     private async Task CheckGameVersionOnStartupAsync()
@@ -294,7 +294,8 @@ public sealed partial class MainWindow
         using var stop = new CancellationTokenSource();
         operation = stop;
         PredownloadButton.IsEnabled=false;
-        Bar.Visibility = Cancel.Visibility = Visibility.Visible;
+        TaskProgress.Visibility = Visibility.Visible;
+        EnterFeedback(TaskProgress, ProgressOffset);
         Bar.IsIndeterminate = true;
         string dir = profile.DirectoryPath;
         int region = profile.PreviewServer;
@@ -306,7 +307,7 @@ public sealed partial class MainWindow
         void Log(string text) => dispatcher.TryEnqueue(() =>
         {
             RecordMaintenance(text);
-            if (operation == stop) Status.Text = text;
+            if (operation == stop) TaskStatus.Text = text;
         });
         void Report(GameServerConversionProgress p)
         {
@@ -315,7 +316,7 @@ public sealed partial class MainWindow
             var total = p.TotalBytes > 0 ? p.TotalBytes : p.TotalChunks;
             Bar.IsIndeterminate = total <= 0;
             if (total > 0) Bar.Value = Math.Clamp(done * 100d / total, 0, 100);
-            Status.Text = p.Stage + (p.TotalBytes > 0 ? $" · {Maintenance.Size(done)} / {Maintenance.Size(total)}" : "");
+            TaskStatus.Text = p.Stage + (p.TotalBytes > 0 ? $" · {Maintenance.Size(done)} / {Maintenance.Size(total)}" : "");
         }
         var reporter = new CallbackProgress(p =>
         {
@@ -324,7 +325,7 @@ public sealed partial class MainWindow
             Interlocked.Exchange(ref tick,now);
             dispatcher.TryEnqueue(() => Report(p));
         });
-        Status.Text = "正在准备任务…";
+        TaskStatus.Text = "正在准备任务…";
         try
         {
             Task<bool> ConfirmTask(string message) => kind switch
@@ -347,7 +348,7 @@ public sealed partial class MainWindow
         finally
         {
             operation = null;
-            Bar.Visibility = Cancel.Visibility = Visibility.Collapsed;
+            TaskProgress.Visibility = Visibility.Collapsed;
             if (page is 0 or 1) Render();
             try { await home.RefreshAsync(profile); }
             finally { PredownloadButton.IsEnabled=operation==null; }

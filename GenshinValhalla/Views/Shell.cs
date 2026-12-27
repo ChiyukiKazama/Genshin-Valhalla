@@ -36,16 +36,7 @@ public sealed partial class MainWindow
             Root.XamlRoot.Changed += (_,_) => UpdateChrome();
             UpdateChrome();
         };
-        Status.RegisterPropertyChangedCallback(TextBlock.TextProperty, (_,_) => UpdateFeedback());
-        Cancel.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_,_) => UpdateFeedback());
-        Dismiss.Click += (_,_) => Status.Text = "";
-        void UpdateFeedback()
-        {
-            bool busy = Cancel.Visibility == Visibility.Visible;
-            Dismiss.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
-            Feedback.Visibility = busy || !string.IsNullOrEmpty(Status.Text) ? Visibility.Visible : Visibility.Collapsed;
-        }
-        UpdateFeedback();
+        ConfigureFeedback();
 
         navigation=SidebarItems.OrderBy(item=>int.Parse((string)item.Tag)).ToArray();
         foreach (var item in navigation) Motion.Spring(item);
@@ -129,6 +120,8 @@ public sealed partial class MainWindow
         MainNav.OpenPaneLength=Math.Min(paneWidth,272);
         WidgetsTitle.Text=LocalText.Label("小工具");
         PresetsTitle.Text=LocalText.Label("快速预设");
+        Describe(Dismiss,LocalText.Label("关闭提示"));
+        Cancel.Content=LocalText.Label("取消任务");
         Describe(EditPresets,"管理预设");
         UpdatePredownloadButton();
         Describe(ListViewModeButton,"列表视图");
@@ -173,6 +166,7 @@ public sealed partial class MainWindow
             if (tab.HasValue) sections[target]=tab.Value;
             Render();
             if (target is 0 or 1) _ = GuardAsync(() => home.RefreshAsync(profile));
+            if (target==5) _ = GuardAsync(() => home.RefreshGameStatusAsync(profile));
         });
     }
 

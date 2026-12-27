@@ -59,4 +59,23 @@ public static class GameLaunch
             return Process.GetProcessById(pid);
         });
     }
+
+    internal static async Task StopTrackedAsync(LocalProfile profile, PlaySession session)
+    {
+        if (profile.ActiveGames is not [var current] || current != session) return;
+        Process game;
+        try { game = Process.GetProcessById(session.Pid); }
+        catch (ArgumentException) { return; } // Exited while the confirmation was open.
+        using (game)
+        {
+            if (game.HasExited) return;
+            // Keep the same OS process handle through validation and termination.
+            _ = game.SafeHandle;
+            if ((DateTimeOffset)game.StartTime != session.Started ||
+                !string.Equals(game.MainModule?.FileName, Resolve(profile), StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException(LocalText.Label("游戏进程与启动记录不符，已取消退出。"));
+            game.Kill();
+            await game.WaitForExitAsync();
+        }
+    }
 }

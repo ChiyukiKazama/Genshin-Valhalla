@@ -56,7 +56,9 @@ public class MigrationTests
                     Assert.Contains("UI."+page,labels.Keys);
                 Assert.Contains("UI.快捷领取每日委托",labels.Keys);
                 Assert.Contains("UI.快捷打开锻造页面",labels.Keys);
-                foreach(var key in new[]{"预下载完成，前往合并","打开当前插件目录","合并更新","开始合并","提前合并可能导致暂时无法进入游戏。","同时保存当前游戏画质","新建预设","主插件"})
+                foreach(var key in new[]{"预下载完成，前往合并","打开当前插件目录","合并更新","开始合并","提前合并可能导致暂时无法进入游戏。","同时保存当前游戏画质","新建预设","主插件",
+                    "启动游戏","启动中…","游戏运行中","取消任务","关闭提示","点击退出游戏","正在结束…","退出游戏","强制结束",
+                    "将强制结束当前游戏，未保存的进度可能会丢失。","游戏进程与启动记录不符，已取消退出。"})
                     Assert.False(string.IsNullOrWhiteSpace(labels.GetValueOrDefault("UI."+key)));
                 Assert.DoesNotContain("UI.强制合并预下载",labels.Keys);
             }

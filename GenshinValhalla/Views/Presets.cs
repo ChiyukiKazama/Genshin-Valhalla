@@ -29,7 +29,7 @@ public sealed partial class MainWindow
         }
         Save();
         Render();
-        Status.Text=$"已切换到「{preset.Name}」"+(preset.Graphics==null ? "" : "，已恢复游戏画质");
+        ShowNotice($"已切换到「{preset.Name}」"+(preset.Graphics==null ? "" : "，已恢复游戏画质"),InfoBarSeverity.Success);
     }
 
     private async Task ChooseHomePresets()

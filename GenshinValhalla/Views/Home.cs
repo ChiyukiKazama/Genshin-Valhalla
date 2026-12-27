@@ -1,3 +1,4 @@
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -7,6 +8,9 @@ namespace GenshinValhalla;
 
 public sealed partial class MainWindow
 {
+    private bool stopping;
+    private long nextLaunchClick;
+
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern bool MessageBeep(uint type);
 
@@ -29,29 +33,29 @@ public sealed partial class MainWindow
         BackgroundJump.Flyout=backgrounds;
         Wallpaper.ImageOpened+=(_,_)=>Motion.Play(Motion.Tween(Wallpaper,"Opacity",0,Wallpaper.Opacity,400,
             new CircleEase { EasingMode=EasingMode.EaseOut }));
-        LaunchButton.PointerEntered+=(_,_)=>Motion.Fade(LaunchButtonHoverLayer,1,200);
-        LaunchButton.PointerExited+=(_,_)=>Motion.Fade(LaunchButtonHoverLayer,0,200);
-        LaunchButton.Click+=async (_,_)=>await GuardAsync(async ()=>
+        foreach (var (button,label) in new[] { (LaunchButton,LaunchLabel), (ConfigLaunchButton,ConfigLaunchLabel) })
         {
-            if (!Directory.Exists(profile.DirectoryPath)) { Navigate(1,0); return; }
-            LaunchButton.IsEnabled=false;
-            LaunchGlyph.Visibility=Visibility.Collapsed;
-            Launching.Visibility=Visibility.Visible;
-            Launching.IsActive=true;
-            try { await Launch(!profile.PlainLaunch); }
-            finally
+            button.Click+=LaunchClicked;
+            button.RegisterPropertyChangedCallback(Button.IsPointerOverProperty,(_,_)=>
             {
-                LaunchButton.IsEnabled=true;
-                Launching.IsActive=false;
-                Launching.Visibility=Visibility.Collapsed;
-                LaunchGlyph.Visibility=Visibility.Visible;
-            }
-        });
+                if (button==LaunchButton) Motion.Fade(LaunchButtonHoverLayer,button.IsPointerOver ? 1 : 0,200);
+                if (home.IsGameRunning && button.IsEnabled) label.Text=RunningLabel(button);
+            });
+        }
+        Activated+=(_,args)=>
+        {
+            // Games started outside the launcher have no tracked exit event.
+            if (args.WindowActivationState!=WindowActivationState.Deactivated && viewReady.Task.IsCompleted && page is 0 or 5)
+                _=GuardAsync(()=>home.RefreshGameStatusAsync(profile));
+        };
         home.PropertyChanged+=(_,args)=>
         {
             if (args.PropertyName==nameof(home.Offer)) UpdatePredownloadButton();
             if (args.PropertyName==nameof(home.IsGameRunning))
+            {
                 Motion.Fade(LaunchButtonOverlayBorder,home.IsGameRunning ? 0 : 1,1500);
+                UpdateLaunchButtons();
+            }
         };
         PredownloadButton.Click+=async (_,_)=>await GuardAsync(async ()=>
         {
@@ -103,6 +107,7 @@ public sealed partial class MainWindow
             HomeLayout.MinHeight=Math.Max(HomeLayout.MinHeight,420);
         Grid.SetColumn(StartGroup,compact ? 0 : 1);
         Grid.SetColumnSpan(StartGroup,compact ? 2 : 1);
+        PositionFeedback();
     }
 
     private MenuFlyout LaunchOptionsMenu()
@@ -145,7 +150,7 @@ public sealed partial class MainWindow
                 if (presets.CheckCurrent(MainPlugin())) Save();
                 current=presets.Current;
             }
-            catch (Exception ex) { Status.Text=ex.Message; }
+            catch (Exception ex) { ShowNotice(ex.Message,InfoBarSeverity.Error); }
             foreach (var preset in presets.Items.Where(p=>p.Pinned))
             {
                 var button=ButtonFor(preset.Name,()=>UsePluginPreset(MainPlugin(),preset));
@@ -169,11 +174,7 @@ public sealed partial class MainWindow
         EmptyPresets.Visibility=Show(PinnedPresets.Children.Count==0);
         LaunchButton.ContextFlyout=LaunchOptionsMenu();
         LaunchMode.Flyout=LaunchOptionsMenu();
-        var mode=LocalText.Label(profile.PlainLaunch ? "普通启动" : "插件启动");
-        LaunchLabel.Text=LocalText.Label(Directory.Exists(profile.DirectoryPath) ? "点击启动游戏" : "请选择游戏路径");
-        Describe(LaunchButton,LaunchLabel.Text+" · "+mode);
-        ToolTipService.SetToolTip(LaunchMode,"选择启动方式 · "+mode);
-        ((FontIcon)LaunchMode.Content).Glyph=profile.PlainLaunch ? "\uF480" : "\uE9E9";
+        UpdateLaunchButtons();
 
         try
         {
@@ -201,23 +202,93 @@ public sealed partial class MainWindow
         FitHome();
     }
 
+    private static string RunningLabel(Button button) => LocalText.Label(button.IsPointerOver ? "点击退出游戏" : "游戏运行中");
+
+    private async void LaunchClicked(object sender,RoutedEventArgs args)
+    {
+        if (starting || stopping || Environment.TickCount64<nextLaunchClick) return;
+        nextLaunchClick=Environment.TickCount64+1000;
+        if (home.IsGameRunning)
+        {
+            if (profile.ActiveGames is [var game]) await GuardAsync(()=>ExitGame(game));
+            return;
+        }
+        if (!Directory.Exists(profile.DirectoryPath)) { Navigate(1,0); return; }
+        await GuardAsync(()=>Launch(!profile.PlainLaunch));
+    }
+
+    private async Task ExitGame(PlaySession game)
+    {
+        if (!await Dialog("退出游戏",Text(LocalText.Label("将强制结束当前游戏，未保存的进度可能会丢失。")),"强制结束") || IsExiting) return;
+        stopping=true;
+        try
+        {
+            UpdateLaunchButtons();
+            await GameLaunch.StopTrackedAsync(profile,game);
+        }
+        finally
+        {
+            stopping=false;
+            if (!IsExiting)
+            {
+                await home.RefreshGameStatusAsync(profile);
+                UpdateLaunchButtons();
+            }
+        }
+    }
+
+    private void UpdateLaunchButtons()
+    {
+        bool running=home.IsGameRunning;
+        bool busy=starting || stopping;
+        bool ready=!busy && !running;
+        bool canExit=!busy && running && profile.ActiveGames.Count==1;
+        bool choosePath=ready && !Directory.Exists(profile.DirectoryPath);
+        var mode=LocalText.Label(profile.PlainLaunch ? "普通启动" : "插件启动");
+        var state=stopping ? "正在结束…" : starting ? "启动中…" : running ? "游戏运行中" : choosePath ? "请选择游戏路径" : null;
+        void Update(Button button,TextBlock label,string idle)
+        {
+            button.IsEnabled=ready || canExit;
+            label.Text=canExit ? RunningLabel(button) : LocalText.Label(state ?? idle);
+            if (canExit)
+            {
+                ToolTipService.SetToolTip(button,null);
+                AutomationProperties.SetName(button,LocalText.Label("点击退出游戏"));
+            }
+            else Describe(button,label.Text+(state==null ? " · "+mode : ""));
+        }
+        Update(LaunchButton,LaunchLabel,"点击启动游戏");
+        Update(ConfigLaunchButton,ConfigLaunchLabel,"启动游戏");
+        Launching.IsActive=ConfigLaunching.IsActive=busy;
+        Launching.Visibility=ConfigLaunching.Visibility=Show(busy);
+        LaunchGlyph.Visibility=Show(!busy);
+        ConfigLaunchGlyph.Visibility=Show(ready || canExit);
+        ConfigRunning.Visibility=Show(!busy && running && !canExit);
+        LaunchGlyph.Glyph=ConfigLaunchGlyph.Glyph=canExit ? "\uE711" : running ? "\uE73E" : choosePath ? "\uE8B7" : "\uE768";
+        ToolTipService.SetToolTip(LaunchMode,"选择启动方式 · "+mode);
+        ((FontIcon)LaunchMode.Content).Glyph=profile.PlainLaunch ? "\uF480" : "\uE9E9";
+    }
+
     private async Task Launch(bool plugins)
     {
-        if (starting) return;
+        if (starting || stopping) return;
         starting = true;
         try
         {
-            Status.Text = "正在启动游戏…";
+            UpdateLaunchButtons();
             var game = await GameLaunch.StartAsync(profile, plugins);
             Save();
             TrackGame(game);
             PlayLaunchSound();
-            Status.Text = "游戏已启动";
             _ = GuardAsync(() => home.RefreshAsync(profile));
             if (profile.AfterLaunch == 1) AppWindow.Hide();
             else if (profile.AfterLaunch == 2 && operation == null) { closing = true; Close(); }
         }
-        finally { starting = false; }
+        finally
+        {
+            starting = false;
+            if (!IsExiting) UpdateLaunchButtons();
+        }
     }
 
     private string NoteKey => session?.Current is { } role ? $"{session.DeviceId}/{role.Region}/{role.Uid}" : "";

@@ -48,7 +48,7 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         SetWindowIcon(this);
         try { profile = LocalProfile.Load(); }
-        catch (Exception ex) { profile = new(); badSettings = true; Status.Text = $"设置无法读取，已暂停保存 · {ex.Message}"; }
+        catch (Exception ex) { profile = new(); badSettings = true; ShowNotice($"设置无法读取，已暂停保存 · {ex.Message}",InfoBarSeverity.Error); }
         GameLaunch.RefreshConvertedPath(profile);
         GameExeManager.CustomPath = profile.GamePath;
         LocalText.SetLanguage(profile.Language);
@@ -56,7 +56,6 @@ public sealed partial class MainWindow : Window
         RestoreWindow();
         Tray.LeftClickCommand = new RelayCommand(ShowMain);
         Tray.RightClickCommand = new RelayCommand(ShowMain);
-        Cancel.Click += (_,_) => operation?.Cancel();
         ConfigureShell();
         ConfigureHome();
         ConfigurePluginCommands();
@@ -93,7 +92,7 @@ public sealed partial class MainWindow : Window
             StopWallpaper();
         };
         try { LoadAccounts(); }
-        catch { Status.Text = "无法读取本机米游社会话，请重新登录"; }
+        catch { ShowNotice("无法读取本机米游社会话，请重新登录",InfoBarSeverity.Error); }
         LoadCachedNote();
         Root.Loaded += (_,_) => { if (AppWindow.IsVisible) InitializeView(); };
     }
@@ -119,11 +118,12 @@ public sealed partial class MainWindow : Window
                 profile.GamePath = found;
                 GameExeManager.CustomPath = profile.GamePath;
                 if (viewReady.Task.IsCompleted && page is 0 or 1) Render();
+                else if (page == 5) UpdateLaunchButtons();
             });
         }
         if (IsExiting) return;
-        _ = GuardAsync(() => home.RefreshAsync(profile));
         await Guard(ResumeGames);
+        _ = GuardAsync(() => home.RefreshAsync(profile));
         await Guard(ApplyPriority);
         await Guard(ConfigureFps);
         _ = startup.RunAsync(profile, session != null, SignAsync, RefreshNoteAsync);
@@ -170,14 +170,15 @@ public sealed partial class MainWindow : Window
         {
             if (IsExiting) return;
             if (command == "--plugins") ShowMain();
-            Status.Text = ex is OperationCanceledException ? "已取消" : ex.Message;
+            if (ex is OperationCanceledException) ShowNotice("已取消");
+            else ShowNotice(ex.Message,InfoBarSeverity.Error);
         }
     }
 
     private void Save()
     {
         try { if (!badSettings) profile.Save(); }
-        catch (Exception ex) { Status.Text = "设置保存失败 · " + ex.Message; }
+        catch (Exception ex) { ShowNotice("设置保存失败 · " + ex.Message,InfoBarSeverity.Error); }
     }
 
     private void Render()
@@ -193,6 +194,9 @@ public sealed partial class MainWindow : Window
             searchRows.Clear();
             ClearHighlight();
             PluginCommands.Visibility=Show(page==2);
+            ConfigHeader.Visibility=Show(page==5);
+            ConfigCommands.Content=null;
+            PositionFeedback();
             Toolbar.Children.Clear();
             HomeInfo.Children.Clear();
             Body.Children.Clear();
@@ -238,15 +242,15 @@ public sealed partial class MainWindow : Window
                 case 8: HelpPage(); break;
             }
         }
-        catch (Exception ex) { Status.Text = ex.Message; }
+        catch (Exception ex) { ShowNotice(ex.Message,InfoBarSeverity.Error); }
     }
 
     private Task Guard(Action callback) => GuardAsync(() => { callback(); return Task.CompletedTask; });
     private async Task GuardAsync(Func<Task> callback)
     {
         try { await callback(); }
-        catch (OperationCanceledException) { Status.Text = "已取消"; }
-        catch (Exception ex) { Status.Text = ex.Message; }
+        catch (OperationCanceledException) { ShowNotice("已取消"); }
+        catch (Exception ex) { ShowNotice(ex.Message,InfoBarSeverity.Error); }
     }
 
     private static TextBlock Text(string text, int size = 14) =>
@@ -378,7 +382,7 @@ public sealed partial class MainWindow : Window
 
     private void Notify(string message)
     {
-        Status.Text = message;
+        ShowNotice(message,InfoBarSeverity.Success);
         if (profile.Notifications && !AppWindow.IsVisible)
             Tray.ShowNotification("原神英灵殿",message,NotificationIcon.Info);
     }

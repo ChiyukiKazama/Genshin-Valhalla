@@ -71,8 +71,8 @@ public sealed partial class MainWindow
                 Save();
             }
             await home.RefreshAsync(profile);
+            if (home.IsGameRunning && !IsExiting) UpdateLaunchButtons();
             if (page==3 && sections[3]==3) Render();
-            Notify("游戏已退出");
         });
     }
 

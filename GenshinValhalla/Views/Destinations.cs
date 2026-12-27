@@ -221,7 +221,7 @@ public sealed partial class MainWindow
 
     private void HelpPage()
     {
-        Card("启动游戏",Text("在游戏设置中选择游戏目录或 EXE。主页右上角可切换普通启动和插件启动。从「插件管理」添加本地插件并按需启用。"),
+        Card("启动游戏",Text("在游戏设置中选择游戏目录或 EXE。可从主页右下角或注入设置右上角启动游戏。两个按钮共用启动方式，打开「启用注入」后会加载已启用的插件。"),
             Click("游戏设置",()=>Navigate(1,0)));
         Card("注入设置",Text("先选配置目标，按名称或配置键搜索。开关即时保存，文本按回车或移开焦点保存。点击快捷键后按新键，退格清除，Esc 取消。"),
             SplitAction("主插件",()=>EditConfig(MainPlugin()),("插件管理",()=>Guard(()=>Navigate(2,0)))));

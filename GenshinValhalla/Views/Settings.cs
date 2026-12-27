@@ -246,12 +246,12 @@ public sealed partial class MainWindow
         if (!cache) { startupVersionCheck?.Cancel(); profile.Save(); }
         AppPaths.ChangeLocation(folder,cache);
         Render();
-        Status.Text="已切换存储位置";
+        ShowNotice("已切换存储位置",InfoBarSeverity.Success);
     }
 
     private async Task ClearWebCache()
     {
-        if (!Directory.Exists(Storage.PathFor("WebView"))) { Status.Text="暂无网页登录缓存"; return; }
+        if (!Directory.Exists(Storage.PathFor("WebView"))) { ShowNotice("暂无网页登录缓存"); return; }
         if (!await Confirm("清理 WebView2 磁盘缓存？已保存的米游社账号会保留。")) return;
         var browser=new WebView2();
         try
@@ -259,7 +259,7 @@ public sealed partial class MainWindow
             var environment=await LoginEnvironment();
             await browser.EnsureCoreWebView2Async(environment);
             await browser.CoreWebView2.Profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.DiskCache);
-            Status.Text="已清理网页登录缓存";
+            ShowNotice("已清理网页登录缓存",InfoBarSeverity.Success);
         }
         finally { browser.Close(); }
     }

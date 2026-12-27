@@ -45,7 +45,7 @@ public sealed partial class MainWindow
         if (path==null) return;
         await PluginCatalog.ImportAsync(path);
         if (page==2) Render();
-        Status.Text="已导入，默认禁用";
+        ShowNotice("已导入，默认禁用",InfoBarSeverity.Success);
     }
 
     private void SetAll(bool enabled)
@@ -58,7 +58,7 @@ public sealed partial class MainWindow
     {
         var toggle=new ToggleSwitch {IsOn=!profile.PlainLaunch,OffContent="",OnContent="",MinWidth=0,Width=48};
         AutomationProperties.SetName(toggle,"启用注入");
-        toggle.Toggled+=(_,_)=> { profile.PlainLaunch=!toggle.IsOn; Save(); };
+        toggle.Toggled+=(_,_)=> { profile.PlainLaunch=!toggle.IsOn; UpdateLaunchButtons(); Save(); };
         return toggle;
     }
 
@@ -74,7 +74,7 @@ public sealed partial class MainWindow
         GridViewModeButton.IsChecked=profile.PluginGrid;
         var injection=InjectionSwitch();
         var caption=Muted("");
-        void UpdateCaption() => caption.Text=injection.IsOn ? "启动游戏时加载已启用的插件" : "首页当前为普通启动，不加载插件";
+        void UpdateCaption() => caption.Text=injection.IsOn ? "启动游戏时加载已启用的插件" : "当前为普通启动，不加载插件";
         UpdateCaption();
         injection.Toggled+=(_,_)=>UpdateCaption();
         caption.FontSize=11;
@@ -223,6 +223,7 @@ public sealed partial class MainWindow
 
     private void ConfigPage()
     {
+        UpdateLaunchButtons();
         var plugins=PluginCatalog.Read(profile);
         var item=plugins.FirstOrDefault(x=>x.Id==configId) ?? plugins.FirstOrDefault();
         if (item==null)
@@ -238,7 +239,8 @@ public sealed partial class MainWindow
         var info=settings.GetValueOrDefault("General") ?? [];
         var target=Choice("",plugins.Select(DisplayPlugin).ToArray(),
             plugins.IndexOf(item),i=> { configId=plugins[i].Id; configFilter="全部"; Render(); });
-        target.Width=200;
+        target.MinWidth=0;
+        target.HorizontalAlignment=HorizontalAlignment.Stretch;
         AutomationProperties.SetName(target,LocalText.Label("配置目标"));
         var commandLabels=new List<TextBlock>();
         Button Command(string title,string glyph,Action run)
@@ -258,21 +260,26 @@ public sealed partial class MainWindow
             Command("插件管理","\uE74C",()=>Navigate(2,0)),
             Command("打开当前插件目录","\uE8B7",()=>OpenFolder(Path.GetDirectoryName(item.Config)!)),
             Command("重新读取配置","\uE72C",Render));
-        var selector=Line(12,Text(LocalText.Label("配置目标")),target);
+        var targetLabel=Text(LocalText.Label("配置目标"));
+        var selector=Pair(targetLabel,target,true);
+        selector.ColumnDefinitions[1].MaxWidth=200;
         var top=Pair(selector,actions);
         // Keep every command on the same row even with a narrow window or long translations.
+        var unconstrained=new Windows.Foundation.Size(double.PositiveInfinity,double.PositiveInfinity);
+        targetLabel.Measure(unconstrained);
+        double labelWidth=targetLabel.DesiredSize.Width+selector.ColumnSpacing;
+        selector.SizeChanged+=(_,e)=>targetLabel.Visibility=Show(e.NewSize.Width>=labelWidth+120);
         double fullWidth=0;
         top.SizeChanged+=(_,e)=>
         {
             if (fullWidth==0)
             {
-                selector.Measure(new Windows.Foundation.Size(double.PositiveInfinity,double.PositiveInfinity));
-                fullWidth=selector.DesiredSize.Width+top.ColumnSpacing+actions.DesiredSize.Width;
+                actions.Measure(unconstrained);
+                fullWidth=labelWidth+selector.ColumnDefinitions[1].MaxWidth+top.ColumnSpacing+actions.DesiredSize.Width;
             }
             foreach (var label in commandLabels) label.Visibility=Show(e.NewSize.Width>=fullWidth);
         };
-        top.Margin=new Thickness(0,0,0,16);
-        Toolbar.Children.Add(top);
+        ConfigCommands.Content=top;
         if (!profile.CompactPluginHeader)
         {
             var name=Text(DisplayPlugin(item),18);
@@ -375,7 +382,7 @@ public sealed partial class MainWindow
                     Save();
                     return true;
                 }
-                catch (Exception ex) { Status.Text=ex.Message; return false; }
+                catch (Exception ex) { ShowNotice(ex.Message,InfoBarSeverity.Error); return false; }
                 finally { saving=false; }
             }
 

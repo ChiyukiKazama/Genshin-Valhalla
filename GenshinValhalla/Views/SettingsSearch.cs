@@ -95,7 +95,7 @@ public sealed partial class MainWindow
             var caption = chosen ?? FindPlugins(query).FirstOrDefault();
             if (caption != null && plugins != null && plugins.TryGetValue(caption,out var plugin))
                 await GuardAsync(()=>EditConfig(plugin));
-            else Status.Text = "没有找到匹配的设置";
+            else ShowNotice("没有找到匹配的设置");
         };
         return search;
     }
