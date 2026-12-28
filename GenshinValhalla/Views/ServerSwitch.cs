@@ -102,7 +102,6 @@ public sealed partial class MainWindow
                 _ => Task.FromResult(true), progress, Log, stop.Token, monitor));
             GameLaunch.RefreshConvertedPath(profile);
             GameExeManager.CustomPath = profile.GamePath;
-            profile.LastTask = $"{DateTime.Now:g} · {result}";
             RecordMaintenance(result);
             Save();
         }

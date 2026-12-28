@@ -26,6 +26,7 @@ public sealed partial class MainWindow : Window
     private string installLanguage = "zh-cn";
     private GameServerScheme installScheme = GameServerScheme.ChineseOfficialOfficial;
     private Window? maintenanceWindow;
+    private TrayMenu? trayMenu;
     private bool badSettings;
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -55,7 +56,8 @@ public sealed partial class MainWindow : Window
         ConfigureAccent();
         RestoreWindow();
         Tray.LeftClickCommand = new RelayCommand(ShowMain);
-        Tray.RightClickCommand = new RelayCommand(ShowMain);
+        Tray.RightClickCommand = new RelayCommand(ShowTrayMenu);
+        Tray.TrayIcon.MessageWindow.KeyboardEventReceived += TrayKeyboard;
         ConfigureShell();
         ConfigureHome();
         ConfigurePluginCommands();
@@ -84,9 +86,12 @@ public sealed partial class MainWindow : Window
             CheckpointGames();
             Save();
             noteWindow?.Close();
+            signWindow?.Close();
             calendarWindow?.Close();
             configWatcher?.Dispose();
             fpsKeys?.Dispose();
+            Tray.TrayIcon.MessageWindow.KeyboardEventReceived -= TrayKeyboard;
+            trayMenu?.Close();
             Tray.Dispose();
             mcp?.Dispose();
             StopWallpaper();
@@ -127,6 +132,50 @@ public sealed partial class MainWindow : Window
         await Guard(ApplyPriority);
         await Guard(ConfigureFps);
         _ = startup.RunAsync(profile, session != null, SignAsync, RefreshNoteAsync);
+    }
+
+    private void ExitLauncher()
+    {
+        if (operation!=null || starting || stopping)
+        {
+            ShowMain();
+            throw new InvalidOperationException("请先结束当前任务");
+        }
+        closing=true;
+        Close();
+    }
+
+    private void TrayKeyboard(object? sender, MessageWindow.KeyboardEventReceivedEventArgs args)
+    {
+        if (args.KeyboardEvent==KeyboardEvent.ContextMenu) DispatcherQueue.TryEnqueue(ShowTrayMenu);
+    }
+
+    private void ShowTrayMenu()
+    {
+        if (IsExiting) return;
+        _=GuardAsync(()=>
+        {
+            if (trayMenu==null)
+            {
+                trayMenu=new TrayMenu(
+                    ()=>_ = GuardAsync(LaunchFromTray),
+                    ShowMain,
+                    ()=>_ = Guard(()=> { ShowMain(); Navigate(4,11,true); }),
+                    ()=>_ = Guard(ExitLauncher));
+                trayMenu.Closed+=(_,_)=>trayMenu=null;
+            }
+            return trayMenu.ShowAtIconAsync(Tray.TrayIcon.Id,(ElementTheme)profile.Theme);
+        });
+    }
+
+    private async Task LaunchFromTray()
+    {
+        ShowMain();
+        await viewReady.Task;
+        await home.RefreshGameStatusAsync(profile);
+        if (home.IsGameRunning) Navigate(0);
+        else if (!Directory.Exists(profile.DirectoryPath)) Navigate(1,0);
+        else await Launch(!profile.PlainLaunch);
     }
 
     public void ShowMain()

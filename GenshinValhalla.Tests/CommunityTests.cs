@@ -44,6 +44,29 @@ public sealed class CommunityTests
     }
 
     [Fact]
+    public async Task ViewingSignDetailsNeverSubmitsEvenForUnsignedRoles()
+    {
+        using var http=new HttpClient(new FakeHttp(request=>
+        {
+            Assert.Equal(HttpMethod.Get,request.Method);
+            var uri=request.RequestUri!;
+            if (uri.Host=="bbs-api.miyoushe.com")
+                return new StringContent("""{"retcode":0,"data":{"is_signed":false}}""");
+            if (uri.Query.Contains("game_biz=nap_cn"))
+                return new StringContent("""{"retcode":0,"data":{"list":[{"game_uid":"456","region":"prod_gf_cn","nickname":"甲"},{"game_uid":"789","region":"prod_gf_cn","nickname":"乙"}]}}""");
+            Assert.EndsWith("/info",uri.AbsolutePath);
+            return new StringContent(uri.Query.Contains("uid=456")
+                ? """{"retcode":0,"data":{"is_sign":true}}"""
+                : """{"retcode":0,"data":{"is_sign":false}}""");
+        }));
+        var client=new CommunityClient(http);
+        Assert.Equal("今日未签到",await client.GameSignStatusAsync(session,"hk4e_cn"));
+        Assert.Equal("甲 · 今日已签到，乙 · 今日未签到",await client.GameSignStatusAsync(session,"nap_cn"));
+        Assert.False(await client.CommunityStatusAsync(session));
+        Assert.Equal("未绑定国服原神角色",await client.GameSignStatusAsync(session with { Roles=[] },"hk4e_cn"));
+    }
+
+    [Fact]
     public async Task NoteIsBoundToSelectedRole()
     {
         using var http = new HttpClient(new FakeHttp(request =>

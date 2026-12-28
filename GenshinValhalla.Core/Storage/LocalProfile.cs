@@ -29,7 +29,6 @@ public sealed class LocalProfile
     public bool Notifications { get; set; } = true;
     public bool LocalMcp { get; set; }
     public Dictionary<string,JsonElement> Notes { get; set; } = [];
-    public string LastTask { get; set; } = "";
     public string Language { get; set; } = "zh-cn";
     public int Theme { get; set; }
     public int Backdrop { get; set; } = 1;
@@ -41,6 +40,7 @@ public sealed class LocalProfile
     public bool WideSidebar { get; set; }
     public bool PlainHome { get; set; }
     public List<string> HiddenNavigation { get; set; } = [];
+    public List<string> NavigationOrder { get; set; } = [];
     public List<string> HiddenShortcuts { get; set; } = [];
     public bool TrimWhenHidden { get; set; }
     public int Priority { get; set; }
@@ -104,6 +104,19 @@ public sealed class LocalProfile
     [JsonIgnore] public string DirectoryPath => GamePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
         ? Path.GetDirectoryName(GamePath) ?? "" : GamePath;
 
+    internal string[] OrderNavigation(IEnumerable<string> defaults)
+    {
+        var keys=defaults.ToArray();
+        return (NavigationOrder ?? []).Intersect(keys).Union(keys).ToArray();
+    }
+
+    internal static (int Width,int Height)? Resolution(string size)
+    {
+        var pair=size.Split('x','X','×');
+        return pair.Length==2 && int.TryParse(pair[0],out int w) && int.TryParse(pair[1],out int h) && w>0 && h>0
+            ? (w,h) : null;
+    }
+
     public string Arguments()
     {
         if (DisableLaunchArguments) return "";
@@ -113,9 +126,7 @@ public sealed class LocalProfile
         if (Monitor > 0) parts.Add($"-monitor {Monitor}");
         if (!string.IsNullOrWhiteSpace(Size))
         {
-            var pair = Size.ToLowerInvariant().Split('x', '×');
-            if (pair.Length != 2 || !int.TryParse(pair[0], out int w) || !int.TryParse(pair[1], out int h)
-                || w <= 0 || h <= 0) throw new FormatException("分辨率示例 1920x1080");
+            var (w,h)=Resolution(Size) ?? throw new FormatException("分辨率示例 1920x1080");
             parts.Add($"-screen-width {w} -screen-height {h}");
         }
         if (!string.IsNullOrWhiteSpace(ExtraArguments)) parts.Add(ExtraArguments.Trim());

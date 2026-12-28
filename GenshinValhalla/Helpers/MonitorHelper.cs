@@ -57,6 +57,32 @@ public static class MonitorHelper
     [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetMonitorInfoW")]
     private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MonitorInfoEx info);
 
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct DisplayDevice
+    {
+        public int Size;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string Name;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst=128)] public string Description;
+        public uint Flags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst=128)] public string Id;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst=128)] public string Key;
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool EnumDisplayDevices(string? device, uint index, ref DisplayDevice info, uint flags);
+
+    internal static IEnumerable<string> DisplayAdapters()
+    {
+        var adapter=new DisplayDevice { Size=Marshal.SizeOf<DisplayDevice>() };
+        var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (uint i=0;EnumDisplayDevices(null,i,ref adapter,0);i++)
+        {
+            const uint mirroringDriver=8;
+            if ((adapter.Flags & mirroringDriver)==0 && !string.IsNullOrWhiteSpace(adapter.Description) && seen.Add(adapter.Description))
+                yield return adapter.Description;
+        }
+    }
+
     public static IReadOnlyList<GameMonitor> GetAll()
     {
         var monitors = new List<MonitorInfoEx>();

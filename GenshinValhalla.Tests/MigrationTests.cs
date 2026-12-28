@@ -48,7 +48,7 @@ public class MigrationTests
             var labels=System.Text.Json.JsonSerializer.Deserialize<Dictionary<string,string>>(stream)!;
             foreach (var key in new[] { "SwitchServerTitle", "Btn_ConvertBetweenGlobalAndCN", "AdvancedServerSwitch_Convert",
                          "AdvancedServerSwitch_CurrentServer", "AdvancedServerSwitch_DoneMsg", "VerifyGame_Start",
-                         "VerifyGame_Description", "SettingsSearchPlaceholder" })
+                         "VerifyGame_Description", "SettingsSearchPlaceholder", "Account_SyncAvatarPendant" })
                 Assert.False(string.IsNullOrWhiteSpace(labels.GetValueOrDefault(key)), $"{name}: {key}");
             if (!name.EndsWith(".zh-cn.json"))
             {
@@ -58,7 +58,10 @@ public class MigrationTests
                 Assert.Contains("UI.快捷打开锻造页面",labels.Keys);
                 foreach(var key in new[]{"预下载完成，前往合并","打开当前插件目录","合并更新","开始合并","提前合并可能导致暂时无法进入游戏。","同时保存当前游戏画质","新建预设","主插件",
                     "启动游戏","启动中…","游戏运行中","取消任务","关闭提示","点击退出游戏","正在结束…","退出游戏","强制结束",
-                    "将强制结束当前游戏，未保存的进度可能会丢失。","游戏进程与启动记录不符，已取消退出。"})
+                    "将强制结束当前游戏，未保存的进度可能会丢失。","游戏进程与启动记录不符，已取消退出。",
+                    "界面语言","显示主界面","MCP管理","退出","签到详情","刷新状态","今日已签到","今日未签到","便笺","管理账号与角色","未绑定角色",
+                    "导航侧栏","入口顺序","上移","下移","恢复默认顺序","宽度","高度","预设","跟随游戏",
+                    "硬件信息","显示适配器","处理器","物理内存"})
                     Assert.False(string.IsNullOrWhiteSpace(labels.GetValueOrDefault("UI."+key)));
                 Assert.DoesNotContain("UI.强制合并预下载",labels.Keys);
             }

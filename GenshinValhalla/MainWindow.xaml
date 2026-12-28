@@ -69,6 +69,60 @@
                     <TextBlock Grid.Column="1" Text="{Binding}" VerticalAlignment="Center" TextWrapping="Wrap" />
                 </Grid>
             </DataTemplate>
+            <Style x:Key="AvatarActionGlyph" TargetType="Path">
+                <Setter Property="Width" Value="18" />
+                <Setter Property="Height" Value="18" />
+                <Setter Property="Stretch" Value="Uniform" />
+                <Setter Property="HorizontalAlignment" Value="Center" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="Stroke" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+                <Setter Property="StrokeThickness" Value="1.4" />
+                <Setter Property="StrokeStartLineCap" Value="Round" />
+                <Setter Property="StrokeEndLineCap" Value="Round" />
+                <Setter Property="StrokeLineJoin" Value="Round" />
+            </Style>
+            <DataTemplate x:Key="AvatarRefreshContent">
+                <Path Style="{StaticResource AvatarActionGlyph}"
+                      Data="M21,12 A9,9 0 1 1 18.364,5.636 L20,7.272 M20,3 V7.272 H15.728" />
+            </DataTemplate>
+            <ControlTemplate x:Key="AvatarPendantToggle" TargetType="ToggleButton">
+                <Grid x:Name="Surface" Background="Transparent" CornerRadius="{TemplateBinding CornerRadius}">
+                    <VisualStateManager.VisualStateGroups>
+                        <VisualStateGroup x:Name="CommonStates">
+                            <VisualState x:Name="Normal" />
+                            <VisualState x:Name="PointerOver">
+                                <VisualState.Setters>
+                                    <Setter Target="Surface.Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}" />
+                                </VisualState.Setters>
+                            </VisualState>
+                            <VisualState x:Name="Pressed">
+                                <VisualState.Setters>
+                                    <Setter Target="Surface.Background" Value="{ThemeResource SubtleFillColorTertiaryBrush}" />
+                                </VisualState.Setters>
+                            </VisualState>
+                            <VisualState x:Name="Checked">
+                                <VisualState.Setters>
+                                    <Setter Target="PendantGlyph.Stroke" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+                                </VisualState.Setters>
+                            </VisualState>
+                            <VisualState x:Name="CheckedPointerOver">
+                                <VisualState.Setters>
+                                    <Setter Target="Surface.Background" Value="{ThemeResource AccentFillColorSecondaryBrush}" />
+                                    <Setter Target="PendantGlyph.Stroke" Value="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                                </VisualState.Setters>
+                            </VisualState>
+                            <VisualState x:Name="CheckedPressed">
+                                <VisualState.Setters>
+                                    <Setter Target="Surface.Background" Value="{ThemeResource AccentFillColorTertiaryBrush}" />
+                                    <Setter Target="PendantGlyph.Stroke" Value="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                                </VisualState.Setters>
+                            </VisualState>
+                        </VisualStateGroup>
+                    </VisualStateManager.VisualStateGroups>
+                    <Path x:Name="PendantGlyph" Style="{StaticResource AvatarActionGlyph}"
+                          Data="M12,4 A8,8 0 1 0 20,12 M17.5,2 L18.7,5.3 L22,6.5 L18.7,7.7 L17.5,11 L16.3,7.7 L13,6.5 L16.3,5.3 Z" />
+                </Grid>
+            </ControlTemplate>
             <Style x:Key="SettingsCardStyle" TargetType="Border">
                 <Setter Property="Background" Value="{ThemeResource Glass}" />
                 <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
@@ -590,19 +644,6 @@
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
 
-                <NavigationViewItem x:Name="NavControlPanel" Tag="3">
-                    <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xF82E;"
-                                  FontFamily="{StaticResource FluentIconsFont}"
-                                  FontSize="24"
-                                  RenderTransformOrigin="0.5,0.5">
-                            <FontIcon.RenderTransform>
-                                <ScaleTransform ScaleX="1.35" ScaleY="1.35" />
-                            </FontIcon.RenderTransform>
-                        </FontIcon>
-                    </NavigationViewItem.Icon>
-                </NavigationViewItem>
-
                 <NavigationViewItem x:Name="NavGameSettings" Tag="1">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE68A;"
@@ -629,9 +670,9 @@
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
 
-                <NavigationViewItem x:Name="NavOther" Tag="7">
+                <NavigationViewItem x:Name="NavPlugin" Tag="2">
                     <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xF8CB;"
+                        <FontIcon Glyph="&#xF133;"
                                   FontFamily="{StaticResource FluentIconsFont}"
                                   FontSize="24"
                                   RenderTransformOrigin="0.5,0.5">
@@ -642,9 +683,22 @@
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
 
-                <NavigationViewItem x:Name="NavPlugin" Tag="2">
+                <NavigationViewItem x:Name="NavControlPanel" Tag="3">
                     <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xF133;"
+                        <FontIcon Glyph="&#xF82E;"
+                                  FontFamily="{StaticResource FluentIconsFont}"
+                                  FontSize="24"
+                                  RenderTransformOrigin="0.5,0.5">
+                            <FontIcon.RenderTransform>
+                                <ScaleTransform ScaleX="1.35" ScaleY="1.35" />
+                            </FontIcon.RenderTransform>
+                        </FontIcon>
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+
+                <NavigationViewItem x:Name="NavOther" Tag="7">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xF8CB;"
                                   FontFamily="{StaticResource FluentIconsFont}"
                                   FontSize="24"
                                   RenderTransformOrigin="0.5,0.5">
@@ -742,10 +796,12 @@
                                 <Grid x:Name="CheckinCard" Translation="0,0,32">
                                     <Grid.Shadow><ThemeShadow/></Grid.Shadow>
                                     <Border Background="{ThemeResource Glass}" CornerRadius="8"/>
+                                    <Button x:Name="OpenCheckinCard" Style="{StaticResource SubtleButtonStyle}" CornerRadius="8"
+                                            HorizontalAlignment="Stretch" VerticalAlignment="Stretch" AutomationProperties.Name="签到详情"/>
                                     <Grid Padding="12" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                                           BorderThickness="1" CornerRadius="8" RowDefinitions="Auto,*,Auto">
                                         <Grid Margin="0,0,0,8" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
-                                            <TextBlock x:Name="CheckinHeading" Style="{StaticResource AccountHeading}" Text="签到"/>
+                                            <TextBlock x:Name="CheckinHeading" IsHitTestVisible="False" Style="{StaticResource AccountHeading}" Text="签到"/>
                                             <Button x:Name="CalendarButton" Grid.Column="1" Style="{StaticResource CardAction}"
                                                     ToolTipService.ToolTip="奖励日历" AutomationProperties.Name="奖励日历">
                                                 <FontIcon FontFamily="{StaticResource FluentIconsFont}" FontSize="14" Glyph="&#xF213;"/>
@@ -756,10 +812,10 @@
                                             </Button>
                                             <Button x:Name="SignStateButton" Grid.Column="3" Style="{StaticResource CardAction}"
                                                     AutomationProperties.Name="签到详情">
-                                                <FontIcon x:Name="SignStateGlyph" FontSize="12" Glyph="&#xE8D0;"/>
+                                                <FontIcon x:Name="SignStateGlyph" FontSize="12" Glyph="&#xE946;"/>
                                             </Button>
                                         </Grid>
-                                        <Grid Grid.Row="1" Margin="0,0,0,10">
+                                        <Grid Grid.Row="1" Margin="0,0,0,10" IsHitTestVisible="False">
                                             <TextBlock x:Name="CheckinEmptyText" VerticalAlignment="Center" FontSize="12"
                                                        MaxLines="2" Opacity="0.8" TextWrapping="Wrap"/>
                                             <Grid x:Name="CheckinDataPanel" Opacity="0" IsHitTestVisible="False" VerticalAlignment="Center" ColumnDefinitions="Auto,Auto,*">
@@ -786,16 +842,18 @@
                                 <Grid x:Name="DailyNoteCard" Grid.Column="1" Margin="12,0,0,0" Translation="0,0,32">
                                     <Grid.Shadow><ThemeShadow/></Grid.Shadow>
                                     <Border Background="{ThemeResource Glass}" CornerRadius="8"/>
+                                    <Button x:Name="OpenDailyNoteCard" Style="{StaticResource SubtleButtonStyle}" CornerRadius="8"
+                                            HorizontalAlignment="Stretch" VerticalAlignment="Stretch" AutomationProperties.Name="实时便笺"/>
                                     <Grid Padding="12" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                                           BorderThickness="1" CornerRadius="8" RowDefinitions="Auto,Auto">
                                         <Grid Margin="0,0,0,10" ColumnDefinitions="*,Auto">
-                                            <TextBlock x:Name="NoteHeading" Style="{StaticResource AccountHeading}" Text="便签"/>
+                                            <TextBlock x:Name="NoteHeading" IsHitTestVisible="False" Style="{StaticResource AccountHeading}" Text="便笺"/>
                                             <Button x:Name="DailyNoteRefreshButton" Grid.Column="1" Style="{StaticResource CardAction}"
                                                     ToolTipService.ToolTip="刷新便笺" AutomationProperties.Name="刷新便笺">
                                                 <FontIcon x:Name="NoteRefreshGlyph" FontSize="11" Glyph="&#xE72C;"/>
                                             </Button>
                                         </Grid>
-                                        <Grid Grid.Row="1" MinHeight="80">
+                                        <Grid Grid.Row="1" MinHeight="80" IsHitTestVisible="False">
                                             <TextBlock x:Name="DailyNoteEmptyText" HorizontalAlignment="Center" VerticalAlignment="Center"
                                                        FontSize="13" MaxLines="3" Opacity="0.8" TextTrimming="CharacterEllipsis" TextWrapping="Wrap"/>
                                             <ItemsRepeater x:Name="DailyNoteDataPanel" Opacity="0" IsHitTestVisible="False" ItemTemplate="{StaticResource NoteItem}">
@@ -893,10 +951,10 @@
                                         Text="小工具" x:Name="WidgetsTitle" />
                                     <VariableSizedWrapGrid ItemWidth="42" ItemHeight="42" Orientation="Horizontal" MaximumRowsOrColumns="5">
                                         <Button x:Name="WidgetWishes" Style="{StaticResource ShortcutStyle}" ToolTipService.ToolTip="祈愿记录" AutomationProperties.Name="祈愿记录">
-                                            <Image Source="ms-appx:///Assets/Widgets/Gacha.png"/>
+                                            <FontIcon FontSize="18" Glyph="&#xE9D2;"/>
                                         </Button>
-                                        <Button x:Name="WidgetNote" Style="{StaticResource ShortcutStyle}" ToolTipService.ToolTip="独立便笺窗口" AutomationProperties.Name="独立便笺窗口">
-                                            <Image Source="ms-appx:///Assets/Widgets/Note.png"/>
+                                        <Button x:Name="WidgetDiagnostics" Style="{StaticResource ShortcutStyle}" ToolTipService.ToolTip="系统诊断" AutomationProperties.Name="系统诊断">
+                                            <FontIcon FontSize="18" Glyph="&#xE9D9;"/>
                                         </Button>
                                         <Button x:Name="WidgetTools" Style="{StaticResource ShortcutStyle}" ToolTipService.ToolTip="工具箱" AutomationProperties.Name="工具箱">
                                             <FontIcon Glyph="&#xE710;" FontSize="16"/>
@@ -1078,9 +1136,9 @@
                                 </FontIcon>
                             </NavigationViewItem.Icon>
                         </NavigationViewItem>
-                        <NavigationViewItem Content="侧栏" Tag="侧栏">
+                        <NavigationViewItem Content="导航侧栏" Tag="导航侧栏">
                             <NavigationViewItem.Icon>
-                                <FontIcon Glyph="&#xF7E4;"
+                                <FontIcon Glyph="&#xF4E1;"
                                           FontFamily="{StaticResource FluentIconsFont}"
                                           RenderTransformOrigin="0.5,0.5">
                                     <FontIcon.RenderTransform>
@@ -1089,7 +1147,6 @@
                                 </FontIcon>
                             </NavigationViewItem.Icon>
                         </NavigationViewItem>
-                        <NavigationViewItem Content="侧栏入口" Tag="侧栏入口" Icon="List"/>
                         <NavigationViewItem Content="便笺项目" Tag="便笺项目" Icon="Edit"/>
                         <NavigationViewItem Content="背景" Tag="背景">
                             <NavigationViewItem.Icon>

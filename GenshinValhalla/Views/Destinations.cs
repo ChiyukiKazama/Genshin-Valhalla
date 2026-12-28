@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls.Primitives;
 
 namespace GenshinValhalla;
 
@@ -53,7 +54,7 @@ public sealed partial class MainWindow
                 Tool("游戏时长","按日查看游戏时间","\uE917",()=>Guard(()=>Navigate(3,3))))),18));
         Body.Children.Add(Glass(Stack(14,Strong("实用工具",16),
             Columns(2,Tool("实时便笺","查看最近一次刷新结果","\uE8A5",()=>Guard(OpenNote)),
-                Tool("系统诊断","系统信息与内存管理","\uE9D9",()=>Guard(()=>Navigate(3,2))))),18));
+                Tool("系统诊断","硬件信息与内存管理","\uE9D9",()=>Guard(()=>Navigate(3,2))))),18));
     }
 
     private StackPanel? accountStats;
@@ -165,8 +166,23 @@ public sealed partial class MainWindow
         var avatar=AccountPortrait(session);
         var name=Strong(session.Current?.Nickname ?? session.Display,20);
         name.MaxLines=1;
-        var refresh=GlyphButton("Avatar_Sync".GetLocalized(),"\uE72C",()=>RefreshPortraitAsync(true,manual:true),30);
-        var identity=Stack(8,Pair(name,refresh),AccountDetails(session));
+        var refreshTitle="Avatar_Sync".GetLocalized();
+        var refresh=ButtonFor(refreshTitle,()=>RefreshPortraitAsync(true,manual:true));
+        refresh.Style=(Style)Application.Current.Resources["SubtleButtonStyle"];
+        refresh.ContentTemplate=(DataTemplate)Root.Resources["AvatarRefreshContent"];
+        refresh.Width=refresh.Height=30;
+        refresh.Padding=new Thickness(0);
+        refresh.CornerRadius=new CornerRadius(4);
+        Describe(refresh,refreshTitle);
+        var pendant=new ToggleButton
+        {
+            Template=(ControlTemplate)Root.Resources["AvatarPendantToggle"],
+            Width=refresh.Width,Height=refresh.Height,CornerRadius=refresh.CornerRadius,
+            IsChecked=profile.ShowAvatarPendant
+        };
+        Describe(pendant,"Account_SyncAvatarPendant".GetLocalized());
+        pendant.Click+=(_,_)=> { SetPendant(pendant.IsChecked==true); Save(); };
+        var identity=Stack(8,Pair(name,Line(6,refresh,pendant)),AccountDetails(session));
         identity.VerticalAlignment=VerticalAlignment.Center;
         var heading=Pair(avatar,identity,true);
         heading.ColumnSpacing=16;
@@ -215,7 +231,7 @@ public sealed partial class MainWindow
         Card("本地数据",
             Setting("存储位置",Click("管理存储",()=>Navigate(4,10)),"更改数据或缓存位置。","\uF418"));
         Card("系统诊断",
-            Setting("系统信息",Click("查看",()=>Navigate(3,2)),"查看系统版本与内存占用。","\uF5E0"),
+            Setting("系统信息",Click("查看",()=>Navigate(3,2)),"查看系统版本、硬件信息与内存占用。","\uF5E0"),
             Setting("本机 MCP",Click("设置",()=>Navigate(4,11)),"管理本地工具访问。","\uE999"));
     }
 

@@ -98,6 +98,42 @@ public class OfflineTests
     }
 
     [Fact]
+    public void NavigationOrderFollowsMenuDefaultsAndKeepsNewPages()
+    {
+        var profile=new LocalProfile();
+        string[] defaults=["首页","注入设置","工具","游戏"];
+        Assert.Equal(defaults,profile.OrderNavigation(defaults));
+        profile.NavigationOrder=["工具","过期入口","工具","首页"];
+        profile.HiddenNavigation=["工具"];
+        var saved=JsonSerializer.Deserialize<LocalProfile>(JsonSerializer.Serialize(profile))!;
+        Assert.Equal(new[]{"工具","首页","注入设置","游戏"},saved.OrderNavigation(defaults));
+        saved.NavigationOrder.Clear();
+        Assert.Equal(defaults,saved.OrderNavigation(defaults));
+        Assert.Equal("工具",Assert.Single(saved.HiddenNavigation));
+    }
+
+    [Theory]
+    [InlineData("1920x1080",1920,1080)]
+    [InlineData("2560 × 1440",2560,1440)]
+    [InlineData("3840X2160",3840,2160)]
+    public void ResolutionEditorMatchesLaunchArguments(string size,int width,int height)
+    {
+        Assert.Equal((width,height),LocalProfile.Resolution(size));
+        Assert.Equal($"-screen-width {width} -screen-height {height}",new LocalProfile { Size=size }.Arguments());
+    }
+
+    [Theory]
+    [InlineData("1920x")]
+    [InlineData("0x1440")]
+    [InlineData("3840x-1")]
+    [InlineData("1x2x3")]
+    public void InvalidDimensionsCannotReachGame(string size)
+    {
+        Assert.Null(LocalProfile.Resolution(size));
+        Assert.Throws<FormatException>(()=>new LocalProfile {Size=size}.Arguments());
+    }
+
+    [Fact]
     public void LaunchParametersAreIndependentOfPlugins()
     {
         var profile = new LocalProfile { Monitor=2,WindowMode=3,Size="2560×1440",ExtraArguments="-logFile test.log" };

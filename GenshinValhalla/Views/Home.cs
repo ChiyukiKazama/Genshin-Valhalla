@@ -20,7 +20,7 @@ public sealed partial class MainWindow
         GameJump.Click+=(_,_)=>Navigate(1,0);
         LayoutJump.Click+=(_,_)=>Navigate(4,1);
         WidgetWishes.Click+=(_,_)=>Navigate(3,1);
-        WidgetNote.Click+=(_,_)=>OpenNote();
+        WidgetDiagnostics.Click+=(_,_)=>Navigate(3,2);
         WidgetTools.Click+=(_,_)=>Navigate(3,0);
         EditPresets.Click+=async (_,_)=>await GuardAsync(ChooseHomePresets);
         var backgrounds=new MenuFlyout();

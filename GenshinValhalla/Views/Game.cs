@@ -125,7 +125,6 @@ public sealed partial class MainWindow
         void Resize(object sender,SizeChangedEventArgs e) => FitGamePage();
         content.Loaded+=(_,_)=> { FitGamePage(); Scroll.SizeChanged+=Resize; };
         content.Unloaded+=(_,_)=>Scroll.SizeChanged-=Resize;
-        if (profile.LastTask.Length>0) Body.Children.Add(Glass(Text(profile.LastTask)));
     }
 
     private void InstallOptions()
@@ -151,8 +150,53 @@ public sealed partial class MainWindow
             ids.Add(profile.Monitor);
             names.Add($"{profile.Monitor} · 未连接");
         }
-        var resolution=Field("",profile.Size,s=>profile.Size=s,156);
-        resolution.PlaceholderText="宽 x 高";
+        TextBox Dimension(string name)
+        {
+            var input=new TextBox { Width=92,MinWidth=0,PlaceholderText=LocalText.Label(name) };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(input,LocalText.Label(name));
+            input.BeforeTextChanging+=(_,e)=>e.Cancel=e.NewText.Any(c=>!char.IsAsciiDigit(c));
+            return input;
+        }
+        var width=Dimension("宽度");
+        var height=Dimension("高度");
+        var hint=Muted("");
+        hint.Visibility=Visibility.Collapsed;
+        void Warn(string text)
+        {
+            hint.Text=text;
+            hint.Visibility=Show(text.Length>0);
+        }
+        void Fill(int w,int h)
+        {
+            width.Text=w>0 ? w.ToString() : "";
+            height.Text=h>0 ? h.ToString() : "";
+        }
+        void Commit()
+        {
+            var value=width.Text.Length==0 && height.Text.Length==0 ? "" : $"{width.Text}x{height.Text}";
+            if (value.Length!=0 && LocalProfile.Resolution(value)==null)
+            {
+                Warn("请填写完整的宽度和高度，或同时留空。");
+                return;
+            }
+            Warn("");
+            if (profile.Size==value) return;
+            profile.Size=value;
+            Save();
+        }
+        if (LocalProfile.Resolution(profile.Size) is { } size) Fill(size.Width,size.Height);
+        else if (!string.IsNullOrWhiteSpace(profile.Size)) Warn("原分辨率无效，请重新填写或选择预设。");
+        foreach (var input in new[]{width,height})
+        {
+            input.LosingFocus+=(_,e)=> { if (e.NewFocusedElement!=width && e.NewFocusedElement!=height) Commit(); };
+            input.KeyDown+=(_,e)=> { if (e.Key==Windows.System.VirtualKey.Enter) { Commit(); e.Handled=true; } };
+        }
+        (string,Func<Task>) Preset(string label,int w,int h) => (label,()=>Guard(()=> { Fill(w,h); Commit(); }));
+        var presets=Options("预设",Preset("跟随游戏",0,0),Preset("720p · 1280 × 720",1280,720),
+            Preset("1K · 1920 × 1080",1920,1080),Preset("2K · 2560 × 1440",2560,1440),
+            Preset("4K · 3840 × 2160",3840,2160),Preset("16:10 · 1920 × 1200",1920,1200),
+            Preset("16:10 · 2560 × 1600",2560,1600),Preset("21:9 · 3440 × 1440",3440,1440));
+        var resolution=Line(8,width,Text("×"),height,presets);
         var args=Field("",profile.ExtraArguments,s=>profile.ExtraArguments=s);
         args.PlaceholderText="输入附加启动参数";
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(args,"附加启动参数");
@@ -164,13 +208,13 @@ public sealed partial class MainWindow
             Setting("窗口模式",Choice("",["跟随游戏","全屏","窗口","无边框窗口"],profile.WindowMode,i=>profile.WindowMode=i),glyph:"\uE684"),
             Setting("显示器",Choice("",names.ToArray(),ids.IndexOf(profile.Monitor),i=>profile.Monitor=ids[i]),glyph:"\uF359"),
             Setting("识别显示器",Click("识别",MonitorHelper.IdentifyAll),"在各个屏幕上显示编号。","\uF359"),
-            Setting("分辨率",resolution,"留空时沿用游戏设置。","\uF689"),
+            Setting("分辨率",resolution,"留空时沿用游戏设置。","\uF689",hint),
             Setting("使用屏幕分辨率",Click("自动填入",()=>
             {
                 var screen=monitors.FirstOrDefault(m=>profile.Monitor==0 ? m.IsPrimary : m.Index==profile.Monitor)
                     ?? throw new IOException("未找到所选显示器");
-                resolution.Text=profile.Size=$"{screen.Width}x{screen.Height}";
-                Save();
+                Fill(screen.Width,screen.Height);
+                Commit();
             }),"使用所选显示器的当前分辨率。","\uF689"),
             Setting("HDR",Choice("",["跟随游戏","开启","关闭"],profile.Hdr,i=>profile.Hdr=i),glyph:"\uE1F7"),
             advanced,
@@ -335,10 +379,8 @@ public sealed partial class MainWindow
                 _ => Confirm(message)
             };
             var result = await Task.Run(() => maintenance.Value.RunAsync(kind,dir,region,scheme,language,ConfirmTask,reporter,Log,stop.Token));
-            if (kind != Operation.Check) profile.LastTask = $"{DateTime.Now:g} · {result}";
-            Save();
             Log(result);
-            Notify(result);
+            if (result != Maintenance.NothingToUpdate) Notify(result);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

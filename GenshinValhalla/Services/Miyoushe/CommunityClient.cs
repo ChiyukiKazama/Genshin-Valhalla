@@ -157,37 +157,47 @@ internal sealed partial class CommunityClient(HttpClient http)
         return session with { Roles = roles };
     }
 
-    public Task<string> Checkin(Session session) => session.Current is { } role
-        ? CheckRole(session,role,Games[0]) : Task.FromResult("未绑定国服原神角色");
+    public Task<string> Checkin(Session session) => CheckGame(session,"hk4e_cn");
 
-    public async Task<string> CheckGame(Session session,string biz)
+    public Task<string> CheckGame(Session session,string biz) => ForGameRoles(session,biz,CheckRole);
+
+    internal Task<string> GameSignStatusAsync(Session session,string biz) =>
+        ForGameRoles(session,biz,async (user,role,game)=>
+            LocalText.Label(await IsSignedAsync(user,role,game) ? "今日已签到" : "今日未签到"));
+
+    private async Task<string> ForGameRoles(Session session,string biz,Func<Session,Role,SignGame,Task<string>> action)
     {
         var game=Games.Single(g=>g.Biz==biz);
-        if (biz=="hk4e_cn") return await Checkin(session);
+        if (biz=="hk4e_cn") return session.Current is { } selected
+            ? await action(session,selected,game) : "未绑定国服原神角色";
         var data=await Request(session,Api+"/binding/api/getUserGameRolesByCookie?game_biz="+game.Biz);
         var result=new List<string>();
         foreach (var role in data.GetProperty("list").EnumerateArray().Select(r=>new Role(
             r.GetProperty("game_uid").ToString(),r.GetProperty("region").ToString(),r.GetProperty("nickname").ToString()))
             .Where(r=>r.Uid.Length>0 && r.Region.Length>0).DistinctBy(r=>(r.Uid,r.Region)))
-            result.Add($"{role.Nickname} · {await CheckRole(session,role,game)}");
+            result.Add($"{role.Nickname} · {await action(session,role,game)}");
         return result.Count==0 ? "未绑定角色" : string.Join("，",result);
     }
 
-    private async Task<string> CheckRole(Session session,Role role,SignGame game)
+    private async Task<bool> IsSignedAsync(Session session,Role role,SignGame game)
     {
-        string url = StatusUrl(game,role);
-        var status = await Request(session,url,game:game);
+        var status = await Request(session,StatusUrl(game,role),game:game);
         if (status.TryGetProperty("first_bind",out var first) && first.ValueKind == JsonValueKind.True)
             throw new InvalidOperationException("请在米游社完成首次签到");
         if (!status.TryGetProperty("is_sign",out var state) || state.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
             throw new InvalidDataException("签到状态未知，未提交");
-        if (state.GetBoolean()) return "今日已签到";
+        return state.GetBoolean();
+    }
+
+    private async Task<string> CheckRole(Session session,Role role,SignGame game)
+    {
+        if (await IsSignedAsync(session,role,game)) return "今日已签到";
         var body = JsonSerializer.Serialize(new { act_id = game.Activity, region = role.Region, uid = role.Uid });
         var result = await Request(session,game.Endpoint + "/sign",body,game:game);
         if (result.ValueKind == JsonValueKind.Object && ((result.TryGetProperty("risk_code",out var risk) && risk.ToString() != "0") ||
             (result.TryGetProperty("success",out var success) && success.ToString() != "0")))
             throw new InvalidOperationException("请在米游社完成验证");
-        var after = await Request(session,url,game:game,renew:false);
+        var after = await Request(session,StatusUrl(game,role),game:game,renew:false);
         if (!after.TryGetProperty("is_sign",out var signed) || signed.ValueKind != JsonValueKind.True)
             throw new InvalidOperationException("无法确认签到，请在米游社查看");
         return result.ValueKind == JsonValueKind.Undefined ? "今日已签到" : "签到成功";

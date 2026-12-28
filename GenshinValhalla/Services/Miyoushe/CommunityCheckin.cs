@@ -32,7 +32,7 @@ internal sealed partial class CommunityClient
         session.Passport is { Account.Length: >0, Token.Length: >0, Mid.Length: >0 } p &&
         p.Account == session.WebIdentity;
 
-    private async Task<bool> CommunityStatusAsync(Session session)
+    internal async Task<bool> CommunityStatusAsync(Session session)
     {
         // 讨论区网页接口使用短字段名，战绩页则保留完整的 v2 字段及其 MID。
         var cookies = Cookies(session);

@@ -22,7 +22,9 @@ public sealed partial class MainWindow
     {
         CalendarButton.Click+=async (_,_)=>await GuardAsync(ShowRewardsAsync);
         SignSettingsButton.Click+=async (_,_)=>await GuardAsync(CheckinOptions);
-        SignStateButton.Click+=async (_,_)=>await GuardAsync(ShowSignDetails);
+        OpenCheckinCard.Click+=async (_,_)=>await Guard(OpenSignDetails);
+        SignStateButton.Click+=async (_,_)=>await Guard(OpenSignDetails);
+        OpenDailyNoteCard.Click+=async (_,_)=>await Guard(OpenNote);
         CheckinRefreshButton.Click+=async (_,_)=>await GuardAsync(RefreshLoginAsync);
         CheckinButton.Click+=async (_,_)=>await GuardAsync(session==null ? AddAccount : SignAsync);
         DailyNoteRefreshButton.Click+=async (_,_)=>await GuardAsync(RefreshNoteFromUiAsync);
@@ -53,6 +55,8 @@ public sealed partial class MainWindow
         CheckinCard.Visibility=Show(!profile.HideSign);
         DailyNoteCard.Visibility=Show(!profile.HideNote);
         CheckinHeading.Text=LocalText.Label("签到");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(OpenDailyNoteCard,LocalText.Label("实时便笺"));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(OpenCheckinCard,LocalText.Label("签到详情"));
         Describe(CalendarButton,"奖励日历");
         Describe(SignSettingsButton,"签到项目");
         Describe(CheckinRefreshButton,"刷新登录状态");
@@ -67,13 +71,13 @@ public sealed partial class MainWindow
         {
             SignStatus.Text=loggedIn ? "未查询" : LocalText.Label("未登录");
             SignSummary.Text=!loggedIn ? LocalText.Label("请先登录") : profile.BatchCheckin ? LocalText.Label("批量签到") : session!.Current?.Nickname ?? "米游社";
-            SignStateGlyph.Glyph="\uE8D0";
+            SignStateGlyph.Glyph="\uE946";
         }
         CheckinEmptyText.Text=renewing ? "正在刷新登录状态…" : "正在检查签到状态…";
         ShowCardData(CheckinDataPanel,CheckinEmptyText,!busy);
         var details=home.Checkin.Length>0 ? home.Checkin : session?.Display ?? "登录米游社";
         ToolTipService.SetToolTip(SignStateButton,details+"\n点击查看账号与签到详情");
-        ToolTipService.SetToolTip(CheckinDataPanel,details);
+        ToolTipService.SetToolTip(OpenCheckinCard,LocalText.Label("签到详情"));
         UpdateNoteCard();
     }
 
@@ -81,18 +85,9 @@ public sealed partial class MainWindow
     {
         SignStatus.Text=LocalText.Label(title);
         SignSummary.Text=summary;
-        SignStateGlyph.Glyph=done ? "\uE73E" : failed ? "\uE7BA" : "\uE8D0";
+        SignStateGlyph.Glyph=done ? "\uE73E" : failed ? "\uE7BA" : "\uE946";
         home.Checkin=detail;
         UpdateAccountCards();
-    }
-
-    private async Task ShowSignDetails()
-    {
-        if (session==null) { await AddAccount(); return; }
-        var detail=Text(home.Checkin.Length>0 ? home.Checkin : session.Display);
-        detail.IsTextSelectionEnabled=true;
-        if (await Dialog("签到详情",new ScrollViewer { Content=detail,MaxHeight=340 },"管理账号与角色"))
-            await AccountMenu();
     }
 
     private async Task RefreshLoginAsync()
@@ -161,12 +156,11 @@ public sealed partial class MainWindow
             DailyNoteDataPanel.ItemsSource=rows;
         ShowCardData(DailyNoteDataPanel,DailyNoteEmptyText,!refreshing && lastNote!=null && rows.Length>0);
         DailyNoteEmptyText.Text=refreshing ? "正在刷新…" : noteError.Length>0 ? "刷新失败" : empty;
-        NoteHeading.Text=noteError.Length>0 && lastNote!=null && rows.Length>0 ? "便签 · 缓存" : LocalText.Label("便签");
+        NoteHeading.Text=noteError.Length>0 && lastNote!=null && rows.Length>0 ? "便笺 · 缓存" : LocalText.Label("便笺");
         NoteRefreshGlyph.Glyph=refreshing ? "\uE823" : "\uE72C";
         DailyNoteRefreshButton.IsEnabled=!refreshing;
         Describe(DailyNoteRefreshButton,session==null ? "登录米游社" : role==null ? "切换账号" : "刷新便笺");
-        ToolTipService.SetToolTip(DailyNoteCard,home.Note);
-        ToolTipService.SetToolTip(NoteHeading,home.Note);
+        ToolTipService.SetToolTip(OpenDailyNoteCard,home.Note);
     }
 
     private Task RefreshNoteFromUiAsync() => session?.Current==null ? AccountMenu() : RefreshNoteAsync();

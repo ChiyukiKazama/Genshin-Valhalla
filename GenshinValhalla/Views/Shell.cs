@@ -12,6 +12,7 @@ public sealed partial class MainWindow
     private static readonly string[] PageTitles = ["主页","游戏设置","插件管理","工具箱","设置中心","注入设置","账户设置","其他功能","帮助文档"];
     private readonly int[] sections = new int[Titles.Length];
     private NavigationViewItem[] navigation=[];
+    private int[] defaultNavigation=[];
     private bool sidebarReady;
     private static Visibility Show(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
 
@@ -39,6 +40,8 @@ public sealed partial class MainWindow
         ConfigureFeedback();
 
         navigation=SidebarItems.OrderBy(item=>int.Parse((string)item.Tag)).ToArray();
+        defaultNavigation=MainNav.MenuItems.OfType<NavigationViewItem>().Select(item=>Array.IndexOf(navigation,item)).ToArray();
+        ApplyNavigationOrder();
         foreach (var item in navigation) Motion.Spring(item);
         MainNav.ItemInvoked+=(_,args)=>
         {
@@ -100,6 +103,20 @@ public sealed partial class MainWindow
     private IEnumerable<NavigationViewItem> SidebarItems =>
         MainNav.MenuItems.Concat(MainNav.FooterMenuItems).OfType<NavigationViewItem>();
 
+    private void ApplyNavigationOrder()
+    {
+        // Tags identify destinations. The XAML order also supplies defaults for newly added pages.
+        var order=profile.OrderNavigation(defaultNavigation.Select(i=>Titles[i]));
+        for (int i=0;i<order.Length;i++)
+        {
+            var item=navigation[Array.IndexOf(Titles,order[i])];
+            int index=MainNav.MenuItems.IndexOf(item);
+            if (index==i) continue;
+            MainNav.MenuItems.RemoveAt(index);
+            MainNav.MenuItems.Insert(i,item);
+        }
+    }
+
     private void BuildSidebar()
     {
         var measure=Text("");
@@ -119,6 +136,9 @@ public sealed partial class MainWindow
         }
         MainNav.OpenPaneLength=Math.Min(paneWidth,272);
         WidgetsTitle.Text=LocalText.Label("小工具");
+        Describe(WidgetWishes,"祈愿记录");
+        Describe(WidgetDiagnostics,"系统诊断");
+        Describe(WidgetTools,"工具箱");
         PresetsTitle.Text=LocalText.Label("快速预设");
         Describe(Dismiss,LocalText.Label("关闭提示"));
         Cancel.Content=LocalText.Label("取消任务");
@@ -313,7 +333,7 @@ public sealed partial class MainWindow
         return row;
     }
 
-    private FrameworkElement SwitchRow(string title,string detail,bool enabled,Action<bool> changed,string glyph="\uF560")
+    private ToggleSwitch ToggleFor(bool enabled,Action<bool> changed)
     {
         var toggle=new ToggleSwitch { IsOn=enabled,OnContent="",OffContent="",MinWidth=0,Width=48 };
         toggle.Toggled += async (_,_) => await Guard(() =>
@@ -324,8 +344,11 @@ public sealed partial class MainWindow
             enabled=toggle.IsOn;
             Save();
         });
-        return Setting(title,toggle,detail,glyph);
+        return toggle;
     }
+
+    private FrameworkElement SwitchRow(string title,string detail,bool enabled,Action<bool> changed,string glyph="\uF560") =>
+        Setting(title,ToggleFor(enabled,changed),detail,glyph);
 
     private static string SectionIcon(string title) => title switch
     {
@@ -334,12 +357,13 @@ public sealed partial class MainWindow
         "版本管理" or "安装与转换" => "\uE896",
         "本机游戏账号" or "米游社" => "\uE77B",
         "外观与语言" or "背景" => "\uE790",
-        "侧栏" => "\uE700",
+        "导航侧栏" => "\uE700",
         "游戏维护" => "\uE90F",
         "首页布局" => "\uE8A9",
         "插件预设" => "\uE8F1",
         "本地插件库" => "\uEA86",
-        "系统诊断" => "\uE9D9",
+        "系统诊断" or "硬件信息" => "\uE9D9",
+        "系统资源" => "\uE950",
         "本地祈愿记录" or "抽卡分析" => "\uE9D2",
         "启动与托盘" => "\uE768",
         _ => "\uE946"

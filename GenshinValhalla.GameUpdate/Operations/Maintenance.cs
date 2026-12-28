@@ -6,6 +6,7 @@ public enum Operation { Check, Install, Predownload, Merge, Update, Repair, Conv
 
 public sealed class Maintenance
 {
+    public const string NothingToUpdate = "目标版本没有新内容，无需更新";
     private readonly GameServerConfigurationService config = new();
     private readonly SophonBuildClient sophon;
     private readonly ChunkDownloader chunks;
@@ -149,7 +150,7 @@ public sealed class Maintenance
         return result switch
         {
             GameUpdateResult.Completed => op == Operation.Predownload ? "预下载完成" : $"已更新到 {config.TryGetGameVersion(dir)}",
-            GameUpdateResult.NothingToDo => "目标版本没有新内容，无需更新",
+            GameUpdateResult.NothingToDo => NothingToUpdate,
             GameUpdateResult.Cancelled => throw new OperationCanceledException(),
             _ => throw new IOException("操作未完成，请查看进度信息并重试")
         };

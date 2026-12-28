@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using Microsoft.Win32;
 
 namespace GenshinValhalla;
 
@@ -7,6 +8,9 @@ public sealed partial class MainWindow
 {
     [DllImport("psapi.dll")]
     private static extern bool EmptyWorkingSet(IntPtr process);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool GetPhysicallyInstalledSystemMemory(out ulong kilobytes);
 
     private void ToolsPage()
     {
@@ -16,14 +20,42 @@ public sealed partial class MainWindow
         if (sections[3]==3) { TimePage(); return; }
         if (sections[3]==1) { WishesPage(); return; }
         using var process = Process.GetCurrentProcess();
-        var info = Text($"{RuntimeInformation.OSDescription} · {RuntimeInformation.ProcessArchitecture} · .NET {Environment.Version}\n启动器内存 {Maintenance.Size(process.WorkingSet64)} · {Environment.ProcessorCount} 个逻辑处理器");
-        Card("系统诊断",Pair(info,GlyphButton("刷新","\uE72C",()=>Guard(Render))),
+        var info = Text($"{RuntimeInformation.OSDescription} · {RuntimeInformation.OSArchitecture} · .NET {Environment.Version}");
+        Card("硬件信息",Pair(info,GlyphButton("刷新","\uE72C",()=>Guard(Render))),
+            HardwareRow("处理器",()=>
+            {
+                var cpu=Registry.GetValue(@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\CentralProcessor\0","ProcessorNameString",null) as string;
+                return $"{cpu?.Trim() ?? RuntimeInformation.OSArchitecture.ToString()} · {Environment.ProcessorCount} 个逻辑处理器";
+            }),
+            HardwareRow("显示适配器",()=>string.Join("\n",MonitorHelper.DisplayAdapters())),
+            HardwareRow("物理内存",()=>
+            {
+                var memory=new Microsoft.VisualBasic.Devices.ComputerInfo();
+                var installed=GetPhysicallyInstalledSystemMemory(out var kb) ? $"已安装 {Maintenance.Size((long)kb*1024)} · " : "";
+                return $"{installed}系统可用总量 {Maintenance.Size((long)memory.TotalPhysicalMemory)} · 当前可用 {Maintenance.Size((long)memory.AvailablePhysicalMemory)}";
+            }),
+            HardwareRow("显示器",()=>string.Join("\n",MonitorHelper.GetAll().Select(m=>
+                $"{m.Index}  ·  {m.Width} × {m.Height}"+(m.IsPrimary ? "  ·  主显示器" : "")))));
+        Card("系统资源",
             Setting("启动器工作集",Click("释放内存",()=>
             {
                 using var current=Process.GetCurrentProcess();
                 if (!EmptyWorkingSet(current.Handle)) throw new InvalidOperationException("无法收缩工作集");
                 Render();
-            }),"仅作用于启动器。","\uF0F0"));
+            }),$"{Maintenance.Size(process.WorkingSet64)} · 仅作用于启动器。","\uF0F0"));
+    }
+
+    private static Grid HardwareRow(string label,Func<string> read)
+    {
+        string value;
+        try { value=read(); }
+        catch (Exception e) when (e is UnauthorizedAccessException or IOException or System.ComponentModel.Win32Exception or System.Security.SecurityException)
+        { value=""; }
+        var title=Muted(LocalText.Label(label));
+        title.Width=112;
+        var detail=Text(string.IsNullOrWhiteSpace(value) ? "未检测到" : value);
+        detail.IsTextSelectionEnabled=true;
+        return Pair(title,detail,true);
     }
 
     private void WishesPage()

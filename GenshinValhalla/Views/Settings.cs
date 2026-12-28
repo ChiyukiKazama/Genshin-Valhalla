@@ -38,6 +38,7 @@ public sealed partial class MainWindow
         Root.RequestedTheme = (ElementTheme)profile.Theme;
         if (maintenanceWindow?.Content is FrameworkElement maintenancePage) maintenancePage.RequestedTheme=Root.RequestedTheme;
         if (noteWindow?.Content is FrameworkElement note) note.RequestedTheme=Root.RequestedTheme;
+        if (signWindow?.Content is FrameworkElement sign) sign.RequestedTheme=Root.RequestedTheme;
         if (calendarWindow?.Content is FrameworkElement calendar) calendar.RequestedTheme=Root.RequestedTheme;
         SystemBackdrop = profile.Backdrop switch { 1 => new MicaBackdrop(), 2 => new DesktopAcrylicBackdrop(), _ => null };
         StopWallpaper();
@@ -148,7 +149,7 @@ public sealed partial class MainWindow
             Setting("米游社账号",ButtonFor("管理账号",AccountMenu),"登录、切换角色或退出账号。","\uE8FC"),
             SwitchRow("Account_SyncAvatarPendant".GetLocalized(),"",profile.ShowAvatarPendant,SetPendant,"\uE77B"),
             Setting("签到项目",ButtonFor("选择项目",CheckinOptions),"为当前账号选择游戏和社区。","\uF21C"),
-            SwitchRow("批量签到","仅包括在账号设置中勾选的账号。",profile.BatchCheckin,v=>profile.BatchCheckin=v,"\uEC92"),
+            SwitchRow("批量签到","仅包括在账号设置中勾选的账号。",profile.BatchCheckin,v=> { profile.BatchCheckin=v; RefreshSignDetails(); },"\uEC92"),
             SwitchRow("启动时自动签到","已登录时按所选项目执行一次。",profile.AutoCheckin,v=>profile.AutoCheckin=v,"\uF0A8"),
             SwitchRow("启动时刷新实时便笺","进程启动时刷新一次，断网保留上次结果。",profile.AutoNote,v=>profile.AutoNote=v,"\uF56B"),
             Setting("实时便笺",Click("打开便笺窗口",OpenNote),"查看最近一次刷新结果。","\uF56B"));
@@ -170,12 +171,7 @@ public sealed partial class MainWindow
                 profile.SoundPath=file; profile.Sound=true; Save(); Render();
             },("恢复系统提示音",()=>Guard(()=>{ profile.SoundPath=""; Save(); Render(); }))),
                 profile.SoundPath.Length==0 ? "系统提示音" : Path.GetFileName(profile.SoundPath),"\uEB42"),
-            Setting("退出启动器",Click("退出",()=>
-            {
-                if (operation != null || starting) throw new InvalidOperationException("请先结束当前任务");
-                closing = true;
-                Close();
-            }),"关闭窗口并移除托盘图标。","\uF609"));
+            Setting("退出启动器",Click("退出",ExitLauncher),"关闭窗口并移除托盘图标。","\uF609"));
         Card("系统资源",
             Setting("启动器进程优先级",Choice("",["正常","低于正常","高于正常"],profile.Priority,i=> { profile.Priority=i; ApplyPriority(); }),glyph:"\uED9B"),
             SwitchRow("最小化时释放工作集","仅作用于启动器。",profile.TrimWhenHidden,v=>profile.TrimWhenHidden=v,"\uF0F0"));
@@ -194,7 +190,7 @@ public sealed partial class MainWindow
                 ("更改缓存位置",()=>ChangeLocation(true))),Location(()=>AppPaths.ServerCacheDir),"\uF42E"),
             Setting("网页登录缓存",ButtonFor("清理缓存",ClearWebCache),"保留已登录的米游社账号。","\uF201"));
         Card("原神英灵殿",Setting("GenshinValhalla",Text("v"+typeof(App).Assembly.GetName().Version),
-            "Windows x64 · 主插件随启动器发布。",icon:new Image {
+            "Windows x64",icon:new Image {
                 Source=(SvgImageSource)Root.Resources["AppEmblem"],Width=32,Height=32,Margin=new Thickness(-3,0,7,0)
             }));
         Card("本机 MCP",SwitchRow("允许本机 MCP 访问","http://127.0.0.1:8790/mcp · 修改、控制和读取个人数据需逐次确认。",profile.LocalMcp,
@@ -215,7 +211,7 @@ public sealed partial class MainWindow
             }
         }
         var initial=activeSection ?? sections[4] switch {1=>"首页布局",2=>"米游社",4=>"启动参数",5=>"快捷调帧",
-            6=>"背景",7=>"侧栏",8=>"启动与托盘",9=>"系统资源",10=>"本地存储",11=>"本机 MCP",_=>"外观与语言"};
+            6=>"背景",7=>"导航侧栏",8=>"启动与托盘",9=>"系统资源",10=>"本地存储",11=>"本机 MCP",_=>"外观与语言"};
         DispatcherQueue.TryEnqueue(()=> { if (head.IsLoaded) RevealSection(initial); });
     }
 
@@ -267,7 +263,7 @@ public sealed partial class MainWindow
     private void LayoutOptions()
     {
         var sidebar = sidebarChoice = Choice("",["窄模式 · 仅图标","宽模式 · 图标和文字"],profile.WideSidebar ? 1 : 0,i => SetSidebar(i==1));
-        Card("侧栏",Setting("导航显示方式",sidebar,"也可以点击左上角菜单切换。","\uF4E1"));
+        NavigationOptions(sidebar);
         Card("首页布局",
             SwitchRow("游戏信息","显示区服、版本、运行状态及时长。",!profile.HideGameCard,v=>profile.HideGameCard=!v,"\uF565"),
             SwitchRow("米游社卡片","隐藏后仍可从左下角的账号入口登录。",!profile.HideAccountCard,v=>profile.HideAccountCard=!v,"\uF21C"),
@@ -299,22 +295,74 @@ public sealed partial class MainWindow
             return (UIElement)Setting(field.Label,toggle,field==NoteFields[0] ? "首页最多显示三项，便笺窗口显示全部。" : "");
         }).ToArray());
         LimitSelection();
-        var entries=SidebarItems.Where(item=>item!=NavMain && item!=NavSettings)
-            .Select(item=>Titles[Array.IndexOf(navigation,item)]).Append("账号");
-        Card("侧栏入口",Toggles(profile.HiddenNavigation,entries,BuildSidebar));
-        Card("首页快捷操作",Toggles(profile.HiddenShortcuts,["游戏设置","本地插件","更换背景","首页布局"],()=>{}));
+        string[] shortcuts=["游戏设置","本地插件","更换背景","首页布局"];
+        Card("首页快捷操作",shortcuts.Select(name=>(UIElement)SwitchRow(
+            name=="本地插件" ? "选择启动方式" : name,"",!profile.HiddenShortcuts.Contains(name),on=>
+            {
+                profile.HiddenShortcuts.Remove(name);
+                if (!on) profile.HiddenShortcuts.Add(name);
+            })).ToArray());
+    }
 
-        UIElement[] Toggles(List<string> hidden,IEnumerable<string> names,Action refresh) =>
-            names.Select(name=>(UIElement)SwitchRow(name switch
+    private void NavigationOptions(ComboBox sidebar)
+    {
+        var list=Stack(0);
+        var rows=new Dictionary<string,(Grid Row,Button Up,Button Down)>();
+        void SetShown(string key,bool show)
+        {
+            profile.HiddenNavigation.Remove(key);
+            if (!show) profile.HiddenNavigation.Add(key);
+            BuildSidebar();
+        }
+        void Arrange()
+        {
+            ApplyNavigationOrder();
+            list.Children.Clear();
+            foreach (var item in MainNav.MenuItems.OfType<NavigationViewItem>())
             {
-                "本地插件"=>"选择启动方式","账号"=>"米游社头像",
-                _=>Array.IndexOf(Titles,name) is int i && i>=0 ? PageTitles[i] : name
-            },"",!hidden.Contains(name),on=>
+                var row=rows[Titles[Array.IndexOf(navigation,item)]];
+                row.Up.IsEnabled=list.Children.Count>0;
+                row.Down.IsEnabled=list.Children.Count<rows.Count-1;
+                row.Up.Opacity=row.Up.IsEnabled ? 1 : .3;
+                row.Down.Opacity=row.Down.IsEnabled ? 1 : .3;
+                list.Children.Add(row.Row);
+            }
+        }
+        void Move(string key,int step)
+        {
+            var order=profile.OrderNavigation(defaultNavigation.Select(i=>Titles[i]));
+            int from=Array.IndexOf(order,key),to=from+step;
+            if (to<0 || to>=order.Length) return;
+            (order[from],order[to])=(order[to],order[from]);
+            profile.NavigationOrder=[..order];
+            Arrange();
+            Save();
+        }
+        foreach (int i in defaultNavigation)
+        {
+            string key=Titles[i],title=PageTitles[i];
+            Button Arrow(string name,string glyph,int step)
             {
-                hidden.Remove(name);
-                if (!on) hidden.Add(name);
-                refresh();
-            })).ToArray();
+                var button=new Button { Content=Icon(glyph,13),Width=32,Height=32,Padding=new Thickness(0),
+                    Style=(Style)Application.Current.Resources["SubtleButtonStyle"] };
+                Describe(button,LocalText.Label(name)+" · "+LocalText.Label(title));
+                button.Click+=async (_,_)=>await Guard(()=>Move(key,step));
+                return button;
+            }
+            var up=Arrow("上移","\uE70E",-1);
+            var down=Arrow("下移","\uE70D",1);
+            var toggle=ToggleFor(i==0 || !profile.HiddenNavigation.Contains(key),on=>SetShown(key,on));
+            toggle.IsEnabled=i!=0;
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(toggle,LocalText.Label(title));
+            var row=Setting(title,Line(8,up,down,toggle),glyph:(navigation[i].Icon as FontIcon)?.Glyph ?? "\uF386");
+            row.Padding=new Thickness(10,2,10,2);
+            rows.Add(key,(row,up,down));
+        }
+        Arrange();
+        Card("导航侧栏",Setting("导航显示方式",sidebar,"也可以点击左上角菜单切换。","\uF4E1"),
+            Setting("入口顺序",Click("恢复默认顺序",()=> { profile.NavigationOrder=[]; Arrange(); Save(); }),
+                "主页始终显示，设置中心固定在底部。",icon:new SymbolIcon(Symbol.Sort) { Margin=new Thickness(2,0,14,0) }),
+            list,SwitchRow("米游社头像","",!profile.HiddenNavigation.Contains("账号"),on=>SetShown("账号",on),"\uF5BD"));
     }
 
     private void AppearanceOptions()
@@ -332,7 +380,7 @@ public sealed partial class MainWindow
         Card("外观与语言",appearance,AccentPicker(),
             Setting("窗口材质",Choice("",["关闭","云母","亚克力"],profile.Backdrop,i=>{profile.Backdrop=i; ApplyLook();}),
                 "控制窗口背景的透明效果。","\uEF26"),
-            Setting("维护与界面语言",Choice("",names,Array.IndexOf(languages,profile.Language),i=>
+            Setting("界面语言",Choice("",names,Array.IndexOf(languages,profile.Language),i=>
                 { profile.Language=languages[i]; LocalText.SetLanguage(profile.Language); BuildSidebar(); Render(); }),
                 "部分选项使用简体中文。","\uF4F3"));
         var alpha=new Slider { Minimum=0,Maximum=100,Value=profile.Opacity,Width=168,IsEnabled=profile.Background.Length>0 };

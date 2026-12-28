@@ -63,6 +63,7 @@ public sealed partial class MainWindow
         }
         else if (session!=null) screenQrWindow?.UpdateAccountLabel(session);
         SetSignStatus("", "", "");
+        RefreshSignDetails();
         LoadCachedNote();
         Save();
         UpdateAccountFooter();
@@ -166,13 +167,17 @@ public sealed partial class MainWindow
         finally { renewal.Release(); }
     }
 
+    private Session[] SignAccounts(Session current) =>
+        profile.BatchCheckin ? accounts.Where(s=>s.IncludeInBatch).ToArray() : [current];
+
     private async Task SignAsync()
     {
         if (signing || renewing || session is not { } current) return;
         signing=true;
+        RefreshSignDetails();
         try
         {
-            var selected=profile.BatchCheckin ? accounts.Where(s=>s.IncludeInBatch).ToArray() : [current];
+            var selected=SignAccounts(current);
             if (selected.Length==0) { SetSignStatus("未选账号","请设置批量签到","请先为账号勾选加入批量签到"); return; }
             SetSignStatus("签到中","正在查询状态","正在检查今日签到状态…");
             int completed=0,failed=0;
@@ -217,45 +222,114 @@ public sealed partial class MainWindow
             };
             SetSignStatus(title,summary,string.Join("\n\n",details),completed>0 && failed==0,failed>0);
         }
-        finally { signing=false; UpdateAccountCards(); }
+        finally { signing=false; UpdateAccountCards(); RefreshSignDetails(); }
+    }
+
+    private Window AccountWindow(string caption,UIElement view,string refreshLabel,Func<Task> refreshAction)
+    {
+        static Style StyleOf(string key) => (Style)Application.Current.Resources[key];
+        var title=Line(12,new Image { Source=(ImageSource)Root.Resources["AppEmblem"],Width=16,Height=16 },
+            new TextBlock {Text=LocalText.Label(caption),Style=StyleOf("NoteCaption"),VerticalAlignment=VerticalAlignment.Center});
+        title.Margin=new Thickness(16,0,0,0);
+        var drag=new Grid { Background=new SolidColorBrush(Microsoft.UI.Colors.Transparent),Children={title} };
+        Button ActionButton(string label,string glyph,Func<Task> action)
+        {
+            var button=ButtonFor(label,action);
+            button.Style=StyleOf("NoteToolbarButtonStyle");
+            button.Content=Line(8,Icon(glyph,14),Text(LocalText.Label(label),12));
+            button.HorizontalAlignment=HorizontalAlignment.Left;
+            return button;
+        }
+        var tools=Pair(ActionButton("管理账号与角色","\uE77B",AccountMenu),ActionButton(refreshLabel,"\uE72C",refreshAction));
+        tools.Style=StyleOf("NoteToolbar");
+        var body=new ScrollViewer { Content=new Border {Style=StyleOf("NoteContent"),Child=view} };
+        var content=new Grid { RequestedTheme=Root.RequestedTheme,Style=StyleOf("NoteSurface") };
+        foreach (var height in new[] { new GridLength(48),new GridLength(60),new GridLength(1,GridUnitType.Star) })
+            content.RowDefinitions.Add(new RowDefinition { Height=height });
+        Grid.SetRow(tools,1);
+        Grid.SetRow(body,2);
+        content.Children.Add(drag);
+        content.Children.Add(tools);
+        content.Children.Add(body);
+        var window=new Window {Title=LocalText.Label(caption),Content=content,ExtendsContentIntoTitleBar=true};
+        window.SetTitleBar(drag);
+        SetWindowIcon(window);
+        double scale=GetDpiForWindow(WindowNative.GetWindowHandle(window))/96d;
+        window.AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(570*scale),(int)(410*scale)));
+        return window;
     }
 
     private void OpenNote()
     {
         if (noteWindow==null)
         {
-            static Style StyleOf(string key) => (Style)Application.Current.Resources[key];
-            var title=Line(12,new Image { Source=(ImageSource)Root.Resources["AppEmblem"],Width=16,Height=16 },
-                new TextBlock {Text=LocalText.Label("实时便笺"),Style=StyleOf("NoteCaption"),VerticalAlignment=VerticalAlignment.Center});
-            title.Margin=new Thickness(16,0,0,0);
-            var drag=new Grid { Background=new SolidColorBrush(Microsoft.UI.Colors.Transparent),Children={title} };
-            var manage=ButtonFor("管理账号与角色",AccountMenu);
-            manage.Style=StyleOf("NoteToolbarButtonStyle");
-            manage.Content=Line(8,Icon("\uE77B",14),Text(LocalText.Label("管理账号与角色"),12));
-            manage.HorizontalAlignment=HorizontalAlignment.Left;
-            var refresh=ButtonFor("刷新便笺",RefreshNoteFromUiAsync);
-            refresh.Style=StyleOf("NoteToolbarButtonStyle");
-            refresh.Content=Line(8,Icon("\uE72C",14),Text(LocalText.Label("刷新便笺"),12));
-            var tools=Pair(manage,refresh);
-            tools.Style=StyleOf("NoteToolbar");
             var note=Bound(nameof(home.Note));
             note.IsTextSelectionEnabled=true;
             note.LineHeight=24;
-            var body=new ScrollViewer { Content=new Border {Style=StyleOf("NoteContent"),Child=note} };
-            var content=new Grid { RequestedTheme=Root.RequestedTheme,Style=StyleOf("NoteSurface") };
-            foreach (var height in new[] { new GridLength(48),new GridLength(60),new GridLength(1,GridUnitType.Star) })
-                content.RowDefinitions.Add(new RowDefinition { Height=height });
-            Grid.SetRow(tools,1);
-            Grid.SetRow(body,2);
-            content.Children.Add(drag);
-            content.Children.Add(tools);
-            content.Children.Add(body);
-            noteWindow=new Window {Title=LocalText.Label("实时便笺"),Content=content,ExtendsContentIntoTitleBar=true};
-            noteWindow.SetTitleBar(drag);
-            SetWindowIcon(noteWindow);
-            noteWindow.AppWindow.Resize(new Windows.Graphics.SizeInt32(570,410));
+            noteWindow=AccountWindow("实时便笺",note,"刷新便笺",RefreshNoteFromUiAsync);
             noteWindow.Closed+=(_,_)=>noteWindow=null;
         }
         noteWindow.Activate();
+    }
+
+    private Window? signWindow;
+    private StackPanel? signRows;
+    private int signQuery;
+
+    private void OpenSignDetails()
+    {
+        if (signWindow==null)
+        {
+            signRows=Stack(16);
+            signWindow=AccountWindow("签到详情",signRows,"刷新状态",LoadSignDetailsAsync);
+            signWindow.Closed+=(_,_)=> { signRows=null; signWindow=null; signQuery++; };
+            RefreshSignDetails();
+        }
+        signWindow.Activate();
+    }
+
+    private void RefreshSignDetails()
+    {
+        if (signWindow!=null) _=GuardAsync(LoadSignDetailsAsync);
+    }
+
+    private async Task LoadSignDetailsAsync()
+    {
+        if (signRows is not { } rows) return;
+        int query=++signQuery;
+        rows.Children.Clear();
+        if (session==null) { rows.Children.Add(Muted(LocalText.Label("请先登录"))); return; }
+        if (signing) { rows.Children.Add(Muted(LocalText.Label("签到中…"))); return; }
+
+        var pending=new List<(Session User,TextBlock Status,Func<Session,Task<string>> Read)>();
+        foreach (var user in SignAccounts(session))
+        {
+            var group=Stack(12,Strong(user.Display,15));
+            rows.Children.Add(group);
+            void Add(string name,Func<Session,Task<string>> read)
+            {
+                var status=Text("…",13);
+                status.IsTextSelectionEnabled=true;
+                status.HorizontalAlignment=HorizontalAlignment.Right;
+                group.Children.Add(Pair(Text(LocalText.Label(name)),status,true));
+                pending.Add((user,status,read));
+            }
+            foreach (var game in CommunityClient.Games.Where(g=>user.Games.Contains(g.Biz)))
+                Add(game.Name,s=>Community.GameSignStatusAsync(s,game.Biz));
+            if (user.SignCommunity)
+                Add("米游社社区",async s=>await Community.CommunityStatusAsync(s) ? "今日已签到" : "今日未签到");
+            if (group.Children.Count==1) group.Children.Add(Muted("未选择签到项目"));
+        }
+        if (rows.Children.Count==0) rows.Children.Add(Muted("请先为账号勾选加入批量签到"));
+
+        // A closed window, account change or newer refresh invalidates pending replies.
+        foreach (var (user,status,read) in pending)
+        {
+            string message;
+            try { message=await WithRenewal(user,read); }
+            catch (Exception ex) { message=ex.Message; }
+            if (query!=signQuery || IsExiting) return;
+            status.Text=LocalText.Label(message);
+        }
     }
 }
