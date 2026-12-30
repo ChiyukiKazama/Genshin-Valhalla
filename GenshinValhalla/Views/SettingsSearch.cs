@@ -31,7 +31,11 @@ public sealed partial class MainWindow
         bool Match(string value) => value.Contains(query, StringComparison.OrdinalIgnoreCase);
         return searchRows.Where(row => row.Element.Visibility == Visibility.Visible &&
                 (Match(row.Title) || Match(row.Section) || Match(row.Caption) ||
-                 row.Title=="主题强调色" && Match("启动按钮颜色")))
+                 row.Title=="主题强调色" && Match("启动按钮颜色") ||
+                 row.Title=="签到项目" && (Match("游戏签到") || Match("社区签到") ||
+                    Match(LocalText.Label("游戏签到")) || Match(LocalText.Label("社区签到"))) ||
+                 row.Title=="启动方式" && (Match("插件启动") || Match("注入启动") || Match("普通启动") ||
+                    Match(LocalText.Label("注入启动")) || Match(LocalText.Label("普通启动")))))
             .OrderByDescending(row => Match(row.Title) || Match(LocalText.Label(row.Title)));
     }
 
@@ -64,9 +68,12 @@ public sealed partial class MainWindow
             PlaceholderText = "SettingsSearchPlaceholder".GetLocalized(), QueryIcon = Icon("\uE721",14),
             Width = 320, Height = 36, CornerRadius = new CornerRadius(8), VerticalAlignment = VerticalAlignment.Center
         };
+        search.Text=pageSearch;
         search.TextChanged += (_,args) =>
         {
-            if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
+            if (args.Reason==AutoSuggestionBoxTextChangeReason.SuggestionChosen) return;
+            pageSearch=search.Text;
+            if (args.Reason!=AutoSuggestionBoxTextChangeReason.UserInput) return;
             var query = search.Text.Trim();
             search.ItemsSource = query.Length == 0 ? null : FindSettings(query).Select(row => row.Caption)
                 .Concat(SettingLinks.Keys.Where(key => key.Contains(query,StringComparison.OrdinalIgnoreCase)))

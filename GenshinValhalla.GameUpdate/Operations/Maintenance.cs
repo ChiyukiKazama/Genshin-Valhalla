@@ -72,11 +72,14 @@ public sealed class Maintenance
     public async Task<string> RunAsync(Operation op, string dir, int region,
         GameServerScheme selected, string language, Func<string,Task<bool>> confirm,
         IProgress<GameServerConversionProgress> progress, Action<string> log, CancellationToken token,
-        GameServerDownloadMonitor? monitor = null)
+        GameServerDownloadMonitor? monitor = null, Pending? resume = null)
     {
         if (!Path.IsPathFullyQualified(dir) || !Directory.Exists(dir)) throw new IOException("请先选择有效游戏目录");
         dir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dir));
         if (dir.Equals(Path.GetPathRoot(dir), StringComparison.OrdinalIgnoreCase)) throw new IOException("请选择独立游戏目录");
+        if (resume!=null && (!resume.MatchesDirectory(dir) || resume.Kind!=op ||
+            Storage.Read<Pending>("pending.json")!=resume))
+            throw new InvalidOperationException("上次合并记录或游戏目录已变化，请重新检查版本。");
         var local = config.TryGetGameVersion(dir);
         var scheme = config.TryDetectCurrentScheme(dir);
         if (op == Operation.Install)
@@ -124,6 +127,8 @@ public sealed class Maintenance
         var source = op == Operation.Predownload ? preview : scheme;
         async Task<bool> Accept(GameUpdatePlan plan)
         {
+            if (resume!=null && plan.TargetTag!=resume.Target)
+                throw new InvalidOperationException("官方目标版本已变化，请在游戏设置中检查版本后重新选择更新或修复。");
             var required = plan.DownloadTotalBytes + (op == Operation.Predownload ? 0 : plan.InstallTotalBytes) + 1073741824L;
             string region = scheme.Equals(source) ? scheme.RegionName : $"{scheme.RegionName} → {source.RegionName}";
             var sizes=string.Format(LocalText.Label("补下载 {0} · 所需空间 {1}"), Size(plan.DownloadTotalBytes), Size(required));
@@ -144,8 +149,10 @@ public sealed class Maintenance
             return true;
         }
         var result = op == Operation.Predownload
-            ? await updates.PredownloadAsync(dir, source, progress, log, token, confirmAsync: Accept)
-            : await updates.UpdateAsync(dir, source, op == Operation.Merge ? preview : null, progress, log, Accept, token);
+            ? await updates.PredownloadAsync(dir, source, progress, log, token, monitor, Accept)
+            : await updates.UpdateAsync(dir, source, op == Operation.Merge ? preview : null, progress, log, Accept, token, monitor);
+        if (resume!=null && result==GameUpdateResult.NothingToDo)
+            throw new InvalidOperationException("上次目标版本已不可用或已安装，请检查版本并在正式发布后验证游戏。");
         if (result == GameUpdateResult.Completed && op != Operation.Predownload) File.Delete(Storage.PathFor("pending.json"));
         return result switch
         {
@@ -156,5 +163,12 @@ public sealed class Maintenance
         };
     }
 
-    public sealed record Pending(string Path, string Target, Operation Kind);
+    public sealed record Pending(string Path, string Target, Operation Kind)
+    {
+        public bool MatchesDirectory(string directory) =>
+            Kind is Operation.Merge or Operation.Update && !string.IsNullOrWhiteSpace(Target) &&
+            System.IO.Path.IsPathFullyQualified(directory) && !string.IsNullOrWhiteSpace(Path) &&
+            System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(directory))
+                .Equals(Path,StringComparison.OrdinalIgnoreCase);
+    }
 }

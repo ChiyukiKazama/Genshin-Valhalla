@@ -117,14 +117,14 @@ internal static class Motion
         var compositor = visual.Compositor;
         var ease = compositor.CreateCubicBezierEasingFunction(new(.16f, 1), new(.3f, 1));
         var move = compositor.CreateVector3KeyFrameAnimation();
-        move.InsertKeyFrame(0, new(0, 18, 0));
+        move.InsertKeyFrame(0, new(0, 10, 0));
         move.InsertKeyFrame(1, Vector3.Zero, ease);
-        move.Duration = TimeSpan.FromMilliseconds(360);
+        move.Duration = TimeSpan.FromMilliseconds(180);
         var fade = compositor.CreateScalarKeyFrameAnimation();
         fade.InsertKeyFrame(0, 0);
         fade.InsertKeyFrame(1, 1, ease);
-        fade.Duration = TimeSpan.FromMilliseconds(280);
-        move.DelayTime = fade.DelayTime = TimeSpan.FromMilliseconds(Math.Min(index, 7) * 24);
+        fade.Duration = TimeSpan.FromMilliseconds(160);
+        move.DelayTime = fade.DelayTime = TimeSpan.FromMilliseconds(Math.Min(index, 6) * 12);
         move.DelayBehavior = fade.DelayBehavior = Microsoft.UI.Composition.AnimationDelayBehavior.SetInitialValueBeforeDelay;
         move.StopBehavior = fade.StopBehavior = Microsoft.UI.Composition.AnimationStopBehavior.SetToFinalValue;
         visual.Properties.StartAnimation("Translation", move);
@@ -176,7 +176,7 @@ public sealed partial class MainWindow
         // Keep the old page transparent until its replacement has been laid out.
         outgoing.Opacity = 0;
         var animation = pageFade = new Storyboard();
-        var duration = (int)Math.Ceiling((previous == 3 ? 250 : 300) * from);
+        var duration = (int)Math.Ceiling(90 * from);
         animation.Children.Add(Motion.Tween(outgoing, "Opacity", from, 0, duration,
             new CubicEase { EasingMode = EasingMode.EaseIn }));
         animation.Completed += (_, _) =>
@@ -199,15 +199,15 @@ public sealed partial class MainWindow
 
     private void EnterPage()
     {
-        var duration = page switch { 3 => 450, 5 or 8 => 300, _ => 600 };
+        var duration = page switch { 0 => 320, 5 or 8 => 190, _ => 220 };
         FadeIn(page == 0 ? Scene : Workspace, 0, duration);
         var items = new List<Timeline>();
         if (page is not (5 or 8))
-            items.Add(Motion.Tween(page == 0 ? HomeTranslation : PageTranslation, "Y", page == 3 ? 36 : 40, 0, duration));
+            items.Add(Motion.Tween(page == 0 ? HomeTranslation : PageTranslation, "Y", 18, 0, duration));
         if (page == 0)
         {
             foreach (var property in new[] { "ScaleX", "ScaleY" })
-                items.Add(Motion.Tween(RootLayoutScale, property, .9, 1, 600,
+                items.Add(Motion.Tween(RootLayoutScale, property, .96, 1, 320,
                     new BackEase { Amplitude = .3, EasingMode = EasingMode.EaseOut }));
         }
         if (page == 4)
@@ -223,7 +223,7 @@ public sealed partial class MainWindow
         overlay?.Stop();
         Shade.Opacity = homePage ? 0 : 1;
         OverlayTranslate.Y = homePage ? bottom : 0;
-        var ms = homePage ? 400 : 500;
+        var ms = homePage ? 200 : 240;
         overlay = Motion.Play(
             Motion.Tween(OverlayTranslate, "Y", from, OverlayTranslate.Y, ms,
                 new CubicEase { EasingMode = homePage ? EasingMode.EaseIn : EasingMode.EaseOut }),

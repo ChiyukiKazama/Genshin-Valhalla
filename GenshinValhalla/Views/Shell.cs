@@ -38,6 +38,7 @@ public sealed partial class MainWindow
             UpdateChrome();
         };
         ConfigureFeedback();
+        ConfigureNavigationInput();
 
         navigation=SidebarItems.OrderBy(item=>int.Parse((string)item.Tag)).ToArray();
         defaultNavigation=MainNav.MenuItems.OfType<NavigationViewItem>().Select(item=>Array.IndexOf(navigation,item)).ToArray();
@@ -48,11 +49,11 @@ public sealed partial class MainWindow
             if (args.InvokedItemContainer is not NavigationViewItem item) return;
             var target=Array.IndexOf(navigation,item);
             if (target<0) return;
-            if (target==5) { configId="Main"; configFilter="全部"; }
-            Navigate(target,0);
+            Navigate(target);
         };
         MainNav.RegisterPropertyChangedCallback(NavigationView.IsPaneOpenProperty,(_,_)=>PaneChanged());
         AccountNavButton.Click+=async (_,_)=>await GuardAsync(AccountMenu);
+        LaunchParametersNav.Icon=LaunchParametersIcon(17);
         SettingsNavigationView.ItemInvoked+=(_,e)=>
         {
             if (e.InvokedItemContainer?.Tag is string title) RevealSection(title);
@@ -144,6 +145,9 @@ public sealed partial class MainWindow
         Cancel.Content=LocalText.Label("取消任务");
         Describe(EditPresets,"管理预设");
         UpdatePredownloadButton();
+        PluginLaunchParameters.Label=LocalText.Label("启动参数");
+        AutomationProperties.SetName(LaunchParametersButton,PluginLaunchParameters.Label);
+        Describe(PluginLaunchParameters,PluginLaunchParameters.Label);
         Describe(ListViewModeButton,"列表视图");
         Describe(GridViewModeButton,"网格视图");
         RefreshPlugins.Label=LocalText.Label("刷新");
@@ -172,29 +176,6 @@ public sealed partial class MainWindow
         InputNonClientPointerSource.GetForWindowId(AppWindow.Id).SetRegionRects(NonClientRegionKind.Passthrough,
             [new RectInt32((int)(origin.X*scale),(int)(origin.Y*scale),
                 (int)Math.Ceiling(HideToTray.ActualWidth*scale),(int)Math.Ceiling(HideToTray.ActualHeight*scale))]);
-    }
-
-    private void Navigate(int target,int? tab=null,bool immediate=false)
-    {
-        if (target==1 && tab==2) { target=6; tab=0; }
-        if (target==1 && tab==1) { target=4; tab=4; }
-        if (target==2 && tab==2) { target=4; tab=5; }
-        ChangePage(target,immediate,() =>
-        {
-            activeSection=null;
-            page=target;
-            if (tab.HasValue) sections[target]=tab.Value;
-            Render();
-            if (target is 0 or 1) _ = GuardAsync(() => home.RefreshAsync(profile));
-            if (target==5) _ = GuardAsync(() => home.RefreshGameStatusAsync(profile));
-        });
-    }
-
-    private void BackTo(string title,int target,int tab)
-    {
-        var back=SymbolButton(title,"\uE72B",()=>Guard(()=>Navigate(target,tab)));
-        back.Style=(Style)Application.Current.Resources["SubtleButtonStyle"];
-        Tabs.Children.Add(back);
     }
 
     private Style StyleFor(string name) => (Style)Root.Resources[name];
@@ -289,14 +270,14 @@ public sealed partial class MainWindow
     }
 
     private Grid Setting(string title, FrameworkElement control, string detail="", string glyph="\uF386",TextBlock? status=null,
-        FrameworkElement? icon=null)
+        FrameworkElement? icon=null,bool critical=false)
     {
-        var label=new TextBlock { Text=LocalText.Label(title),Style=StyleFor("RowTitleStyle") };
+        var label=new TextBlock { Text=LocalText.Label(title),Style=StyleFor(critical ? "CriticalRowTitleStyle" : "RowTitleStyle") };
         var text=new StackPanel { Style=StyleFor("RowTextStyle") };
         text.Children.Add(label);
         if (detail.Length>0)
         {
-            var caption=new TextBlock { Text=LocalText.Label(detail),Style=StyleFor("RowCaptionStyle") };
+            var caption=new TextBlock { Text=LocalText.Label(detail),Style=StyleFor(critical ? "CriticalRowCaptionStyle" : "RowCaptionStyle") };
             text.Children.Add(caption);
         }
         if (status!=null)
@@ -305,7 +286,7 @@ public sealed partial class MainWindow
             status.Opacity=.78;
             text.Children.Add(status);
         }
-        icon ??= new FontIcon { Style=StyleFor("RowIconStyle"),Glyph=glyph };
+        icon ??= new FontIcon { Style=StyleFor(critical ? "CriticalRowIconStyle" : "RowIconStyle"),Glyph=glyph };
         var lead=Pair(icon,text,true);
         lead.ColumnSpacing=0;
         var rowStyle=control switch
@@ -353,7 +334,6 @@ public sealed partial class MainWindow
     private static string SectionIcon(string title) => title switch
     {
         "游戏目录" or "原神" => "\uE8B7",
-        "启动参数" => "\uE9D9",
         "版本管理" or "安装与转换" => "\uE896",
         "本机游戏账号" or "米游社" => "\uE77B",
         "外观与语言" or "背景" => "\uE790",

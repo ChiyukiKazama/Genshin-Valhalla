@@ -86,8 +86,7 @@ public sealed partial class MainWindow
         if (operation != null || starting) throw new InvalidOperationException("请先结束当前任务");
         if (dir != profile.DirectoryPath) throw new InvalidOperationException("游戏目录已更改，请重新打开窗口。");
         startupVersionCheck?.Cancel();
-        operation = stop;
-        PredownloadButton.IsEnabled = false;
+        SetOperation(stop,kind);
         if (page == 1) Render();
         var queue = DispatcherQueue;
         void Log(string text) => queue.TryEnqueue(() =>
@@ -112,8 +111,7 @@ public sealed partial class MainWindow
         }
         finally
         {
-            operation = null;
-            PredownloadButton.IsEnabled = true;
+            SetOperation(null,null);
             if (page is 0 or 1) Render();
             await GuardAsync(() => home.RefreshAsync(profile));
         }

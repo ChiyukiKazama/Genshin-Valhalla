@@ -28,14 +28,18 @@ public sealed partial class MainWindow
 
     private Button Tool(string title,string detail,string glyph,Func<Task> action,bool game=false)
     {
-        var button=ButtonFor(title,action);
+        bool fluent=game && glyph is "\uF18D" or "\uEAC8";
+        var icon=Icon(glyph,fluent ? 27.5 : game ? 22 : 24);
+        if (fluent) icon.FontFamily=(FontFamily)Application.Current.Resources["FluentIconsFont"];
+        return Tool(title,detail,icon,ButtonFor(title,action),game);
+    }
+
+    private Button Tool(string title,string detail,IconElement icon,Button button,bool game)
+    {
         AutomationProperties.SetName(button,title);
         button.Style=StyleFor(game ? "SafeToolCardButtonStyle" : "ToolCardButtonStyle");
         var description=new TextBlock { Style=StyleFor("SecondaryLabel"), Text=LocalText.Label(detail),
             FontSize=game ? 11 : 13,TextWrapping=TextWrapping.Wrap,MaxLines=2,TextTrimming=TextTrimming.CharacterEllipsis };
-        bool fluent=game && glyph is "\uF18D" or "\uEAC8";
-        var icon=Icon(glyph,fluent ? 27.5 : game ? 22 : 24);
-        if (fluent) icon.FontFamily=(FontFamily)Application.Current.Resources["FluentIconsFont"];
         FrameworkElement symbol=icon;
         if (!game) symbol=new Border { Style=StyleFor("ToolIconBox"),Child=symbol };
         var label=Stack(4,Strong(LocalText.Label(title),game ? 14 : 17),description);
@@ -147,18 +151,29 @@ public sealed partial class MainWindow
             return;
         }
 
-        Button AccountAction(string text,string glyph,Func<Task> run,bool fluent=false)
+        Button AccountAction(string text,string glyph,Func<Task> run,bool fluent=false,bool checkin=false)
         {
             var button=ButtonFor(text,run);
             button.Style=StyleFor("ActionButtonStyle");
             var icon=Icon(glyph,fluent ? 20 : 16);
             if (fluent) icon.FontFamily=(FontFamily)Application.Current.Resources["FluentIconsFont"];
-            var caption=Line(8,icon,Text(LocalText.Label(text)));
+            var label=Text(LocalText.Label(text));
+            var caption=Line(8,icon,label);
             caption.HorizontalAlignment=HorizontalAlignment.Center;
             button.Content=caption;
             button.Shadow=new ThemeShadow();
             button.Translation=new System.Numerics.Vector3(0,0,32);
             AutomationProperties.SetName(button,text);
+            if (checkin)
+            {
+                updateSignAction=()=>
+                {
+                    label.Text=CheckinButtonText.Text;
+                    button.IsEnabled=CheckinButton.IsEnabled;
+                    AutomationProperties.SetName(button,label.Text);
+                };
+                updateSignAction();
+            }
             return button;
         }
 
@@ -187,7 +202,7 @@ public sealed partial class MainWindow
         var heading=Pair(avatar,identity,true);
         heading.ColumnSpacing=16;
         var actions=Stack(8,
-            AccountAction("签到","\uF21C",SignAsync,true),
+            AccountAction("签到","\uF21C",SignAsync,true,checkin:true),
             AccountAction("刷新便笺","\uE72C",RefreshNoteFromUiAsync),
             AccountAction("管理账号与角色","\uE77B",AccountMenu),
             AccountAction("添加账号","\uE710",AddAccount),
@@ -227,7 +242,7 @@ public sealed partial class MainWindow
 
     private void OtherPage()
     {
-        Card("快捷方式",Setting("桌面快捷方式",ShortcutMenu(),"选择普通启动或插件启动。","\uF669"));
+        Card("快捷方式",Setting("桌面快捷方式",ShortcutMenu(),"选择普通启动或注入启动。","\uF669"));
         Card("本地数据",
             Setting("存储位置",Click("管理存储",()=>Navigate(4,10)),"更改数据或缓存位置。","\uF418"));
         Card("系统诊断",
@@ -237,7 +252,7 @@ public sealed partial class MainWindow
 
     private void HelpPage()
     {
-        Card("启动游戏",Text("在游戏设置中选择游戏目录或 EXE。可从主页右下角或注入设置右上角启动游戏。两个按钮共用启动方式，打开「启用注入」后会加载已启用的插件。"),
+        Card("启动游戏",Text("在游戏设置中选择游戏目录或 EXE。点击首页启动按钮左侧的圆形按钮，在「启动参数」中选择注入启动或普通启动。首页和注入设置共用启动方式，与「启用注入」开关联动。"),
             Click("游戏设置",()=>Navigate(1,0)));
         Card("注入设置",Text("先选配置目标，按名称或配置键搜索。开关即时保存，文本按回车或移开焦点保存。点击快捷键后按新键，退格清除，Esc 取消。"),
             SplitAction("主插件",()=>EditConfig(MainPlugin()),("插件管理",()=>Guard(()=>Navigate(2,0)))));

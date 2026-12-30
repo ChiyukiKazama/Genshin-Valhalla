@@ -8,12 +8,27 @@ namespace GenshinValhalla;
 public sealed partial class MainWindow
 {
     private FpsKeys? fpsKeys;
+    private readonly HashSet<int> failedFpsKeys=[];
+    private event Action? FpsRegistrationChanged;
+
+    private void FpsRegistration(int code,bool registered)
+    {
+        bool changed=registered ? failedFpsKeys.Remove(code) : failedFpsKeys.Add(code);
+        if (!changed) return;
+        if (!registered)
+            ShowNotice($"{VirtualKeyLabel.FromCode(code)} 注册失败，调帧热键未生效。请检查按键是否被占用。",InfoBarSeverity.Error);
+        FpsRegistrationChanged?.Invoke();
+    }
+
     private void ConfigureFps()
     {
         fpsKeys?.Dispose();
         fpsKeys=null;
-        if (!profile.QuickFps.Enabled) return;
-        profile.QuickFps.Validate();
+        var fps=profile.QuickFps;
+        if (failedFpsKeys.RemoveWhere(key=>!fps.Enabled || !fps.Bindings.Contains(key))!=0)
+            FpsRegistrationChanged?.Invoke();
+        if (!fps.Enabled) return;
+        fps.Validate();
         fpsKeys=new FpsKeys(WindowNative.GetWindowHandle(this),profile,code=>DispatcherQueue.TryEnqueue(()=>
         {
             _=Guard(()=>
@@ -21,9 +36,9 @@ public sealed partial class MainWindow
                 var item=PluginCatalog.Read(profile).FirstOrDefault(p=>p.Id=="Main" && p.Enabled)
                     ?? throw new InvalidOperationException("请启用主插件");
                 var previous=PluginOptions.Read(item).GetValueOrDefault("TargetFps","60");
-                ApplyFps(item,profile.QuickFps.Resolve(code,int.Parse(previous)));
+                ApplyFps(item,fps.Resolve(code,int.Parse(previous)));
             });
-        }),code=>ShowNotice($"{VirtualKeyLabel.FromCode(code)} 已被占用，未注册该调帧键",InfoBarSeverity.Error));
+        }),FpsRegistration);
     }
 
     private void ApplyFps(LocalPlugin item,int fps)
@@ -36,10 +51,73 @@ public sealed partial class MainWindow
     private void FpsPage()
     {
         var f=profile.QuickFps;
-        var keys=f.Keys.ToArray();
-        int inc=f.Increase,dec=f.Decrease;
-        var targets=f.Targets.Select(v=>Field("",v.ToString(),width:120)).ToArray();
-        var step=Field("",f.Step.ToString(),width:120);
+        TextBox Number(string title,Func<int> read,Action<int> set,int max)
+        {
+            var box=Field("",read().ToString(),width:120);
+            AutomationProperties.SetName(box,title);
+            void Commit()
+            {
+                if (!int.TryParse(box.Text,out int value) || value<1 || value>max)
+                {
+                    box.Text=read().ToString();
+                    ShowNotice($"{title} 应在 1 到 {max} 之间，已保留原值",InfoBarSeverity.Error);
+                    return;
+                }
+                if (value==read()) return;
+                set(value);
+                Save();
+            }
+            box.LostFocus+=(_,_)=>Commit();
+            box.KeyDown+=(_,args)=>
+            {
+                if (args.Key!=Windows.System.VirtualKey.Enter) return;
+                args.Handled=true;
+                Commit();
+            };
+            return box;
+        }
+        FrameworkElement Binding(string title,Func<int> read,Action<int> set)
+        {
+            var key=KeyPicker(read(),_=>{},code=>
+            {
+                int previous=read();
+                if (code==previous) return true;
+                set(code);
+                try
+                {
+                    f.Validate();
+                    ConfigureFps();
+                    if (failedFpsKeys.Contains(code))
+                    {
+                        set(previous);
+                        ConfigureFps();
+                        return false;
+                    }
+                    Save();
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    set(previous);
+                    ShowNotice(ex.Message,InfoBarSeverity.Error);
+                    if (fpsKeys==null && f.Enabled) _=Guard(ConfigureFps);
+                    return false;
+                }
+            });
+            AutomationProperties.SetName(key,title);
+            // Game-only bindings may fail long after leaving Settings. Keep the last result
+            // visible until Windows accepts the key or the user changes it.
+            var warning=new TextBlock { Style=StyleFor("CriticalRowCaptionStyle"),Text="未生效",
+                VerticalAlignment=VerticalAlignment.Center,Visibility=Visibility.Collapsed };
+            void Refresh()
+            {
+                bool failed=failedFpsKeys.Contains(read());
+                warning.Visibility=Show(failed);
+                AutomationProperties.SetHelpText(key,failed ? "注册失败，请更换快捷键" : "");
+            }
+            WhileLoaded(key,()=> { FpsRegistrationChanged+=Refresh; Refresh(); },()=>FpsRegistrationChanged-=Refresh);
+            return Line(8,warning,key);
+        }
         var rows=new List<UIElement>();
         Card("快捷调帧",
             SwitchRow("启用调帧热键","修改主插件的目标帧率。按键在启动器运行期间生效。",f.Enabled,v=>{ f.Enabled=v; ConfigureFps(); },"\uF4B8"),
@@ -47,25 +125,14 @@ public sealed partial class MainWindow
         for(int i=0;i<5;i++)
         {
             var n=i;
-            var key=KeyPicker(keys[i],v=>keys[n]=v);
-            AutomationProperties.SetName(key,$"档位 {i+1} 快捷键");
-            AutomationProperties.SetName(targets[i],$"档位 {i+1} 帧率");
-            rows.Add(Setting($"档位 {i+1}",Line(10,targets[i],Text("FPS"),key),glyph:"\uE713"));
+            var key=Binding($"档位 {i+1} 快捷键",()=>f.Keys[n],v=>f.Keys[n]=v);
+            var target=Number($"档位 {i+1} 帧率",()=>f.Targets[n],v=>f.Targets[n]=v,100000);
+            rows.Add(Setting($"档位 {i+1}",Line(10,target,Text("FPS"),key),glyph:"\uE713"));
         }
-        rows.Add(Setting("调整步长",step,"每次增减的帧率。","\uE945"));
-        rows.Add(Setting("增加帧率",KeyPicker(inc,v=>inc=v),glyph:"\uF4B8"));
-        rows.Add(Setting("降低帧率",KeyPicker(dec,v=>dec=v),glyph:"\uF4B8"));
-        rows.Add(Setting("保存档位与按键",Click("保存",()=>
-        {
-            var draft=new FpsPreferences { Enabled=f.Enabled,GameOnly=f.GameOnly,Keys=keys.ToArray(),Increase=inc,Decrease=dec,
-                Step=int.Parse(step.Text), Targets=targets.Select(box=>int.Parse(box.Text)).ToArray() };
-            draft.Validate();
-            profile.QuickFps=draft;
-            Save();
-            ShowNotice("已保存调帧设置",InfoBarSeverity.Success);
-            ConfigureFps();
-            Render();
-        }),"点击按键框后按下新键，退格键清除绑定。","\uF4B8"));
+        rows.Add(Setting("调整步长",Number("调整步长",()=>f.Step,v=>f.Step=v,1000),"每次增减的帧率。","\uE945"));
+        rows.Add(Setting("增加帧率",Binding("增加帧率",()=>f.Increase,v=>f.Increase=v),glyph:"\uF4B8"));
+        rows.Add(Setting("降低帧率",Binding("降低帧率",()=>f.Decrease,v=>f.Decrease=v),
+            "按键即改即存，退格键清除。数值按回车或移开焦点保存。","\uF4B8"));
         Card("帧率档位",rows.ToArray());
     }
 }
@@ -91,7 +158,7 @@ internal sealed class FpsKeys : IDisposable
     private readonly HashSet<int> registered=[];
     private bool disposed;
     private const int Base=0x6A00;
-    public FpsKeys(nint hwnd,LocalProfile profile,Action<int> pressed,Action<int> conflict)
+    public FpsKeys(nint hwnd,LocalProfile profile,Action<int> pressed,Action<int,bool> registration)
     {
         window=hwnd;
         bool GameActive()
@@ -115,8 +182,9 @@ internal sealed class FpsKeys : IDisposable
             foreach (var key in profile.QuickFps.Bindings)
             {
                 if (registered.Contains(key)) continue;
-                if (RegisterHotKey(window,Base+key,0x4000,(uint)key)) registered.Add(key);
-                else conflict(key);
+                bool success=RegisterHotKey(window,Base+key,0x4000,(uint)key);
+                if (success) registered.Add(key);
+                registration(key,success);
             }
         }
         proc=(h,msg,w,l,id,data)=>

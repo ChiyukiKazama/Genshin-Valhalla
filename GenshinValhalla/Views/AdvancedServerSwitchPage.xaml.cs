@@ -34,6 +34,13 @@ namespace GenshinValhalla.Views
             _gameDir = gameDir;
             _parentWindow = window;
             window.Closed += ParentWindow_Closed;
+            window.AppWindow.Closing+=(_,args)=>
+            {
+                if (_cts==null || _finished) return;
+                args.Cancel=true;
+                if (_closePrompt==null && !_cts.IsCancellationRequested)
+                    _promptTask=ConfirmCloseAsync(_cts);
+            };
             _currentScheme = new GameServerConfigurationService().TryDetectCurrentScheme(_gameDir);
             _verify = target is null;
             if (_verify)
@@ -54,6 +61,28 @@ namespace GenshinValhalla.Views
                 : string.Format("AdvancedServerSwitch_CurrentServer".GetLocalized(), _currentScheme.DisplayName);
             TargetServerCombo.ItemsSource = GameServerScheme.Selectable;
             TargetServerCombo.SelectedItem = target;
+        }
+
+        private bool _finished;
+        private ContentDialog? _closePrompt;
+        private Task? _promptTask;
+
+        private async Task ConfirmCloseAsync(CancellationTokenSource stop)
+        {
+            var dialog=_closePrompt=new ContentDialog
+            {
+                XamlRoot=XamlRoot,RequestedTheme=RequestedTheme,
+                Title=_verify ? "取消游戏校验？" : "取消转服？",
+                Content="任务仍在进行。取消后请等待当前步骤结束。",
+                PrimaryButtonText="取消任务",CloseButtonText="继续任务",
+                DefaultButton=ContentDialogButton.Close
+            };
+            try
+            {
+                if (await dialog.ShowAsync()!=ContentDialogResult.Primary || _finished || _cts!=stop) return;
+                RequestCancel();
+            }
+            finally { _closePrompt=null; }
         }
 
         private async void StartBtn_Click(object sender, RoutedEventArgs e)
@@ -79,6 +108,7 @@ namespace GenshinValhalla.Views
             TargetServerCombo.IsEnabled = false;
             ProgressPanel.Visibility = Visibility.Visible;
             ProgressBar.IsIndeterminate = true;
+            StatusText.Text = string.Empty;
             ProgressDetailText.Text = string.Empty;
             CancelBtn.IsEnabled = true;
             _chartController.Start();
@@ -87,15 +117,26 @@ namespace GenshinValhalla.Views
 
             using var stop = new CancellationTokenSource();
             _cts = stop;
+            _finished=false;
             var progress = new Progress<GameServerConversionProgress>(p =>
             {
-                if (!_closed && _cts == stop) UpdateProgress(p);
+                if (!_closed && _cts == stop && !stop.IsCancellationRequested) UpdateProgress(p);
             });
 
             try
             {
-                await _owner.RunClientMaintenanceAsync(_verify ? Operation.Repair : Operation.Convert, _gameDir, target, progress,
-                    message => { if (!_closed) StatusText.Text = message; }, stop, _downloadMonitor);
+                try
+                {
+                    await _owner.RunClientMaintenanceAsync(_verify ? Operation.Repair : Operation.Convert, _gameDir, target, progress,
+                        message => { if (!_closed && !stop.IsCancellationRequested) StatusText.Text = message; }, stop, _downloadMonitor);
+                }
+                finally
+                {
+                    _finished=true;
+                    _closePrompt?.Hide();
+                    if (_promptTask!=null) await _promptTask;
+                    _promptTask=null;
+                }
                 if (_closed) return;
                 _chartController.Stop();
                 ProgressPanel.Visibility = Visibility.Collapsed;
@@ -139,10 +180,16 @@ namespace GenshinValhalla.Views
             }
         }
 
-        private void CancelBtn_Click(object sender, RoutedEventArgs e)
+        private void CancelBtn_Click(object sender, RoutedEventArgs e) => RequestCancel();
+
+        private void RequestCancel()
         {
+            if (_finished || _cts is not { IsCancellationRequested:false } stop) return;
             CancelBtn.IsEnabled = false;
-            _cts?.Cancel();
+            StatusText.Text = MainWindow.CancellingTask;
+            ProgressDetailText.Text = string.Empty;
+            ProgressBar.IsIndeterminate = true;
+            stop.Cancel();
         }
 
         private void ParentWindow_Closed(object sender, WindowEventArgs args)

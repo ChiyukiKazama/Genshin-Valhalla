@@ -68,6 +68,7 @@ public sealed partial class MainWindow
             if (!await Confirm($"导入 {wishes.Count} 条记录为当前存档？原存档仍保留在本机。")) return;
             var name = $"uigf-{DateTime.Now:yyyyMMdd-HHmmss-fff}.json";
             Storage.Write(name,doc.RootElement);
+            wishArchive=name;
             Render();
         },true),"导入本地 UIGF 文件以统计卡池、筛选祈愿记录和导出图表。","\uE457"),
             Setting("本地存档",Click("打开目录",()=>OpenFolder(AppPaths.Root)),AppPaths.Root,"\uF418"));
@@ -76,19 +77,22 @@ public sealed partial class MainWindow
             var archives = Directory.GetFiles(AppPaths.Root,"uigf-*.json").OrderDescending().ToArray();
             if (archives.Length > 0)
             {
-                var archive = Choice("存档",archives.Select(f => Path.GetFileName(f)).Append("全部存档 · 合并去重").ToArray(),0,_ => {});
-                var search = Field("按 UID、卡池、时间或名称筛选","");
+                var names=archives.Select(f=>Path.GetFileName(f)).Append("全部存档 · 合并去重").ToArray();
+                var archive = Choice("存档",names,Math.Max(0,Array.IndexOf(names,wishArchive)),_=>{});
+                var search = Field("按 UID、卡池、时间或名称筛选",pageSearch);
                 var summary = Text("");
-                var rows = new ListView { MaxHeight=245 };
+                var rows = wishRows = new ListView { MaxHeight=245 };
                 List<Wish> data = [], filtered = [];
                 void Update()
                 {
+                    pageSearch=search.Text;
                     filtered = data.Where(w => $"{w.Uid} {w.Pool} {w.Time} {w.Name}".Contains(search.Text,StringComparison.OrdinalIgnoreCase)).ToList();
                     summary.Text = WishHistory.Summary(filtered);
                     rows.ItemsSource = filtered.Select(x => $"{x.Time}   ·   {x.Name}   ·   {x.Rank}★   ·   {x.Pool}").ToList();
                 }
                 void Load()
                 {
+                    wishArchive=names[archive.SelectedIndex];
                     data=WishHistory.Load(archive.SelectedIndex==archives.Length ? archives : [archives[archive.SelectedIndex]]);
                     Update();
                 }

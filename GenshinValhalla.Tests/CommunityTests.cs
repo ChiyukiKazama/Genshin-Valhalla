@@ -426,6 +426,49 @@ public sealed class CommunityTests
         Assert.Equal(1,count);
     }
 
+    [Theory]
+    [InlineData(-3501)]
+    [InlineData(-106)]
+    public async Task ExpiredQrRequestsRefreshWithoutExchanging(int retcode)
+    {
+        int requests=0;
+        using var http=new HttpClient(new FakeHttp(_=>
+        {
+            requests++;
+            return new StringContent($"{{\"retcode\":{retcode}}}");
+        }));
+        var failure=await Assert.ThrowsAsync<InvalidOperationException>(()=>
+            new CommunityClient(http).FinishQrAsync(new("","mock","device"),default));
+        Assert.Contains("刷新二维码",failure.Message);
+        Assert.Equal(1,requests);
+    }
+
+    [Fact]
+    public async Task QrProgressAndCancellationBeforeAccountLookup()
+    {
+        int requests=0;
+        var stages=new List<QrLoginStage>();
+        using var stop=new CancellationTokenSource();
+        using var http=new HttpClient(new FakeHttp(_=>new StringContent(++requests switch
+        {
+            1=>"""{"retcode":0,"data":{"status":"Init"}}""",
+            2=>"""{"retcode":0,"data":{"status":"Scanned"}}""",
+            3=>"""{"retcode":0,"data":{"status":"Confirmed","user_info":{"aid":"12","mid":"m"},"tokens":[{"name":"stoken","token":"sample"}]}}""",
+            _=>throw new Exception("Cancelled login still requested account information")
+        })));
+        var client=new CommunityClient(http);
+        Task<Session?> Poll()=>client.FinishQrAsync(new("","mock","device"),stop.Token,stage=>
+        {
+            stages.Add(stage);
+            if (stage==QrLoginStage.Confirmed) stop.Cancel();
+        });
+        Assert.Null(await Poll());
+        Assert.Null(await Poll());
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(Poll);
+        Assert.Equal(new[]{QrLoginStage.Waiting,QrLoginStage.Scanned,QrLoginStage.Confirmed},stages);
+        Assert.Equal(3,requests);
+    }
+
     [Fact]
     public async Task DoNotAcceptSessionForAnotherAccount()
     {

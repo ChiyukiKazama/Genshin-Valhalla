@@ -32,7 +32,10 @@ internal sealed partial class CommunityClient
         session.Passport is { Account.Length: >0, Token.Length: >0, Mid.Length: >0 } p &&
         p.Account == session.WebIdentity;
 
-    internal async Task<bool> CommunityStatusAsync(Session session)
+    internal Task<bool> CommunityStatusAsync(Session session,Func<bool>? active=null) =>
+        CheckinRequest(session,Bbs,()=>ReadCommunityStatusAsync(session),active);
+
+    private async Task<bool> ReadCommunityStatusAsync(Session session)
     {
         // 讨论区网页接口使用短字段名，战绩页则保留完整的 v2 字段及其 MID。
         var cookies = Cookies(session);
@@ -49,7 +52,7 @@ internal sealed partial class CommunityClient
         request.Headers.Add("Origin","https://www.miyoushe.com");
         request.Headers.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) miHoYoBBS/2.95.1");
         request.Headers.Add("x-rpc-client_type","4");
-        var result = (await SendAsync(request,"查询社区签到状态")).RequireData();
+        var result = (await SendAsync(request,"查询社区签到状态",checkin:true)).RequireData();
         if (!result.TryGetProperty("is_signed",out var signed) || signed.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
             throw new InvalidDataException("社区签到状态未知，未提交");
         return signed.GetBoolean();
@@ -74,7 +77,7 @@ internal sealed partial class CommunityClient
         bool sign = path == SignPath;
         if (sign) headers.Add("x-rpc-csm_source","discussion");
         if (header != null) headers.Add(header,answer);
-        return await SendAsync(request,sign ? "提交社区签到" : "社区验证");
+        return await SendAsync(request,sign ? "提交社区签到" : "社区验证",checkin:sign);
     }
 
     private const string SignPath = "/apihub/app/api/signIn";
@@ -83,42 +86,43 @@ internal sealed partial class CommunityClient
     public async Task<string> CommunitySign(Session session,Func<bool>? active=null)
     {
         const string done = "今日已签到";
-        if (await CommunityStatusAsync(session)) return done;
+        if (await CommunityStatusAsync(session,active)) return done;
         if (active?.Invoke()==false) throw new OperationCanceledException();
         if (!HasAppSession(session)) throw new InvalidOperationException("社区签到需要米游社 App 扫码登录");
+        Task<Reply> Submit(string? header=null,string? answer=null) =>
+            CheckinRequest(session,Bbs,()=>CommunityRequest(session,SignPath,SignBody,header,answer),active,submit:true);
         Reply response;
         try
         {
-            response = await CommunityRequest(session,SignPath,SignBody);
+            response = await Submit();
             if (response.Code is 1028 or 1034)
             {
                 var (header,answer) = await AskForVerification(response,
                     body => CommunityRequest(session,body == null ? "/misc/api/createVerification?is_high=true" :
                         "/misc/api/verifyVerification",body));
-                if (active?.Invoke()==false) throw new OperationCanceledException();
-                response = await CommunityRequest(session,SignPath,SignBody,header,answer);
+                response = await Submit(header,answer);
             }
         }
         catch (Exception e) when (e is InvalidOperationException or InvalidDataException)
         {
             // 提交的响应可能丢失，只回查，不能因刷新登录而重新提交。
-            if (await ConfirmCommunityAsync(session)) return done;
+            if (await ConfirmCommunityAsync(session,active)) return done;
             throw;
         }
         if (response.Code == 0) return "签到成功";
         if (response.Code == 1008) return done;
         if (response.Code is -100 or 10001)
         {
-            if (await ConfirmCommunityAsync(session)) return done;
+            if (await ConfirmCommunityAsync(session,active)) return done;
             throw new InvalidOperationException("社区登录已失效，请用米游社 App 重新扫码登录");
         }
         throw new InvalidOperationException(response.Code is 1028 or 1034
             ? "社区验证未通过，请在米游社 App 中完成签到" : $"提交社区签到失败（{response.Code}）");
     }
 
-    private async Task<bool> ConfirmCommunityAsync(Session session)
+    private async Task<bool> ConfirmCommunityAsync(Session session,Func<bool>? active)
     {
-        try { return await CommunityStatusAsync(session); }
+        try { return await CommunityStatusAsync(session,active); }
         catch (Exception e) when (e is InvalidOperationException or InvalidDataException or SessionExpiredException)
         { return false; }
     }

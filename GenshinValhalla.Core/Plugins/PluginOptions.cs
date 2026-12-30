@@ -45,6 +45,21 @@ internal static class PluginOptions
         ("ForgeKey","EnableQuickForge","锻造")
     ];
 
+    // A shortcut has the same parent in the editor as in hotkey conflict checks.
+    internal static string? ParentSwitch(string key) => key switch
+    {
+        "TargetFps" => "FpsUnlock",
+        "RenderScaleValue" => "LowRenderScale",
+        "FovValue" or "FovLimitCheck" => "FovUnlock",
+        "HideGrassIndiscriminate" => "HideGrass",
+        "CustomTitleText" => "EnableCustomTitle",
+        "CustomUIDText" => "EnableCustomUIDText",
+        "CameraOffsetX" or "CameraOffsetY" or "CameraOffsetZ" => "EnableCameraOffset",
+        "FreeCamMoveSpeed" or "FreeCamSprintMult" or "FreeCamMouseSensitivity" => "EnableFreeCam",
+        "CameraMaxDistance" => "EnableCameraDistance",
+        _ => Bindings.FirstOrDefault(b=>b.Key==key).Switch is { Length: >0 } gate ? gate : null
+    };
+
     // The installed INI contains user edits. New preset keys must use the shipped defaults instead.
     private static readonly Lazy<IReadOnlyDictionary<string,string>> MainTemplate = new(() =>
     {

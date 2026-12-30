@@ -17,6 +17,7 @@ public sealed partial class MainWindow
     private DailyNoteData? lastNote;
     private string noteError="",previousSummary="";
     private bool renewing;
+    private Action? updateSignAction;
 
     private void ConfigureAccountCards()
     {
@@ -25,6 +26,11 @@ public sealed partial class MainWindow
         OpenCheckinCard.Click+=async (_,_)=>await Guard(OpenSignDetails);
         SignStateButton.Click+=async (_,_)=>await Guard(OpenSignDetails);
         OpenDailyNoteCard.Click+=async (_,_)=>await Guard(OpenNote);
+        var dayTimer=new DispatcherTimer { Interval=TimeSpan.FromMinutes(1) };
+        dayTimer.Tick+=(_,_)=> { if (signDate!=SignDay) ResetCheckin(); };
+        dayTimer.Start();
+        Closed+=(_,_)=>dayTimer.Stop();
+        SignQueryButton.Click+=async (_,_)=>await GuardAsync(QuerySignAsync);
         CheckinRefreshButton.Click+=async (_,_)=>await GuardAsync(RefreshLoginAsync);
         CheckinButton.Click+=async (_,_)=>await GuardAsync(session==null ? AddAccount : SignAsync);
         DailyNoteRefreshButton.Click+=async (_,_)=>await GuardAsync(RefreshNoteFromUiAsync);
@@ -61,19 +67,23 @@ public sealed partial class MainWindow
         Describe(SignSettingsButton,"签到项目");
         Describe(CheckinRefreshButton,"刷新登录状态");
         bool loggedIn=session!=null;
-        bool busy=signing || renewing;
+        bool busy=signing || renewing || querying;
+        SignQueryButton.IsEnabled=loggedIn && !busy;
+        Describe(SignQueryButton,"刷新签到状态");
         CalendarButton.IsEnabled=session?.Current!=null && !busy;
         SignSettingsButton.IsEnabled=!busy;
         CheckinRefreshButton.IsEnabled=loggedIn && !busy;
         CheckinButton.IsEnabled=!busy;
-        CheckinButtonText.Text=LocalText.Label(!loggedIn ? "登录米游社" : signing ? "签到中…" : "立即签到");
+        CheckinButtonText.Text=!loggedIn ? LocalText.Label("登录米游社") : signing ? "签到中…" :
+            SignedToday ? LocalText.Label("今日已签到")+" ✓" : CanRetry ? "重试失败项" : LocalText.Label("立即签到");
+        updateSignAction?.Invoke();
         if (home.Checkin.Length==0)
         {
             SignStatus.Text=loggedIn ? "未查询" : LocalText.Label("未登录");
             SignSummary.Text=!loggedIn ? LocalText.Label("请先登录") : profile.BatchCheckin ? LocalText.Label("批量签到") : session!.Current?.Nickname ?? "米游社";
             SignStateGlyph.Glyph="\uE946";
         }
-        CheckinEmptyText.Text=renewing ? "正在刷新登录状态…" : "正在检查签到状态…";
+        CheckinEmptyText.Text=renewing ? "正在刷新登录状态…" : signProgress;
         ShowCardData(CheckinDataPanel,CheckinEmptyText,!busy);
         var details=home.Checkin.Length>0 ? home.Checkin : session?.Display ?? "登录米游社";
         ToolTipService.SetToolTip(SignStateButton,details+"\n点击查看账号与签到详情");
@@ -93,17 +103,17 @@ public sealed partial class MainWindow
     private async Task RefreshLoginAsync()
     {
         if (session is not { } user || signing || renewing) return;
-        if (user.Passport==null) { await LoginAsync(); return; }
+        if (user.Passport==null) { await LoginAsync(user); return; }
         renewing=true;
         UpdateAccountCards();
         try
         {
             await RenewAsync(user);
-            if (StillCurrent(user)) SetSignStatus("已刷新","登录状态有效",user.Display+"\n登录状态已刷新");
+            if (StillCurrent(user)) ShowNotice("登录状态已刷新",InfoBarSeverity.Success);
         }
         catch (Exception ex)
         {
-            if (StillCurrent(user)) SetSignStatus("刷新失败","请重新登录",ex.Message,failed:true);
+            if (StillCurrent(user)) ShowNotice("刷新登录状态失败 · "+ex.Message,InfoBarSeverity.Error);
         }
         finally { renewing=false; UpdateAccountCards(); }
     }

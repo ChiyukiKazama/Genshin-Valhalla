@@ -7,15 +7,33 @@ public sealed partial class MainWindow
     private readonly DispatcherTimer noticeTimer = new() { Interval = TimeSpan.FromSeconds(4) };
     private Storyboard? noticeAnimation;
     private bool noticeHovered, noticeFocused;
+    private readonly Queue<string> pendingErrors = new();
+    private string? activeError;
+    private (string Message,InfoBarSeverity Severity)? pendingNotice;
+    internal const string CancellingTask = "正在取消，请等待当前步骤结束…";
 
     private void ConfigureFeedback()
     {
-        Cancel.Click += (_,_) => operation?.Cancel();
+        Cancel.Click += (_,_)=>
+        {
+            if (operation is not { IsCancellationRequested:false } stop) return;
+            Cancel.IsEnabled=false;
+            TaskStatus.Text=CancellingTask;
+            Bar.IsIndeterminate=true;
+            DownloadDetails.Visibility=Visibility.Collapsed;
+            stop.Cancel();
+        };
+        DownloadDetails.Click+=(_,_)=>
+        {
+            var expanded=DownloadDetails.IsChecked==true;
+            DetailArrow.Glyph=expanded ? "\uE70E" : "\uE70D";
+            DownloadSummary.Visibility=Show(expanded);
+        };
         StartGroup.SizeChanged += (_,_) => PositionFeedback();
         HomeWidgets.SizeChanged += (_,_) => PositionFeedback();
         Feedback.SizeChanged += (_,_) => PositionFeedback();
         Dismiss.Click += (_,_) => DismissNotice();
-        noticeTimer.Tick += (_,_) => DismissNotice();
+        noticeTimer.Tick += (_,_) => { if (activeError==null) DismissNotice(); };
         Notice.PointerEntered += (_,_) => { noticeHovered = true; UpdateNoticeTimer(); };
         Notice.PointerExited += (_,_) => { noticeHovered = false; UpdateNoticeTimer(); };
         Notice.GotFocus += (_,_) => { noticeFocused = true; UpdateNoticeTimer(); };
@@ -74,6 +92,14 @@ public sealed partial class MainWindow
     private void ShowNotice(string message, InfoBarSeverity severity = InfoBarSeverity.Informational)
     {
         if (IsExiting) return;
+        // Keep each distinct error until acknowledged. Only the latest routine update matters.
+        if (activeError!=null)
+        {
+            if (severity!=InfoBarSeverity.Error) pendingNotice=(message,severity);
+            else if (message!=activeError && !pendingErrors.Contains(message)) pendingErrors.Enqueue(message);
+            return;
+        }
+        if (severity==InfoBarSeverity.Error) activeError=message;
         bool entering = Notice.Visibility != Visibility.Visible || Notice.Opacity < 1;
         noticeAnimation?.Stop();
         noticeAnimation = null;
@@ -90,6 +116,18 @@ public sealed partial class MainWindow
     private void DismissNotice()
     {
         noticeTimer.Stop();
+        activeError=null;
+        if (pendingErrors.TryDequeue(out var error))
+        {
+            ShowNotice(error,InfoBarSeverity.Error);
+            return;
+        }
+        if (pendingNotice is { } next)
+        {
+            pendingNotice=null;
+            ShowNotice(next.Message,next.Severity);
+            return;
+        }
         noticeAnimation?.Stop();
         Notice.Opacity = 0;
         void Hide()

@@ -370,6 +370,55 @@ public sealed class PreviewWorkflowTests : IDisposable
     }
 
     [Fact]
+    public async Task DownloadMonitorCountsNetworkBytesOnly()
+    {
+        var monitor=new GameServerDownloadMonitor();
+        Task<string> Download()=>maintenance.RunAsync(Operation.Predownload,Folder,0,
+            GameServerScheme.ChineseOfficialOfficial,"zh-cn",_=>Task.FromResult(true),
+            new Progress<GameServerConversionProgress>(),_=>{},default,monitor);
+        await Download();
+        Assert.Equal(block.Length,monitor.TotalBytesTransferred);
+        monitor.Reset();
+        await Download();
+        Assert.Equal(0,monitor.TotalBytesTransferred);
+    }
+
+    [Theory]
+    [InlineData(0,0,"正在核对缓存")]
+    [InlineData(100,0,"等待传输")]
+    [InlineData(101,10,"约剩 00:11")]
+    [InlineData(36000,10,"约剩 01:00:00")]
+    [InlineData(86401,1,"约剩 25 小时")]
+    public void RemainingTimeUsesMeasuredSpeed(long left,double speed,string expected) =>
+        Assert.Equal(expected,DownloadEstimate.Remaining(left,speed));
+
+    [Fact]
+    public async Task ContinueRequiresMatchingRecordDirectoryAndVersion()
+    {
+        var resume=new Maintenance.Pending(Folder,"7.4.0",Operation.Merge);
+        Task<string> Continue(Maintenance.Pending record)=>maintenance.RunAsync(Operation.Merge,Folder,0,
+            GameServerScheme.ChineseOfficialOfficial,"zh-cn",prompt=> { lastPrompt=prompt; return Task.FromResult(true); },
+            new Progress<GameServerConversionProgress>(),_=>{},default,resume:record);
+        Assert.True(resume.MatchesDirectory(Folder+Path.DirectorySeparatorChar));
+        Assert.False((resume with {Kind=Operation.ClearCache}).MatchesDirectory(Folder));
+        await Assert.ThrowsAsync<InvalidOperationException>(()=>Continue(resume));
+        Storage.Write("pending.json",resume with {Path=Folder+"2"});
+        await Assert.ThrowsAsync<InvalidOperationException>(()=>Continue(resume with {Path=Folder+"2"}));
+        Assert.Equal(0,requests);
+        Storage.Write("pending.json",resume);
+        preview="7.5.0";
+        await Assert.ThrowsAsync<InvalidOperationException>(()=>Continue(resume));
+        Assert.Null(lastPrompt);
+        Assert.Equal("7.3.0",Version);
+        Assert.Equal(resume,Storage.Read<Maintenance.Pending>("pending.json"));
+        preview="7.4.0";
+        await Continue(resume);
+        Assert.Contains(EarlyWarning,lastPrompt);
+        Assert.Equal(preview,Version);
+        Assert.False(File.Exists(Storage.PathFor("pending.json")));
+    }
+
+    [Fact]
     public async Task InterruptedUpdateKeepsOldVersion()
     {
         failSdk=true;

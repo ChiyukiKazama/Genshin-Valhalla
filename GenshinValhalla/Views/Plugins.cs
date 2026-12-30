@@ -12,6 +12,8 @@ public sealed partial class MainWindow
         ListViewModeButton.Click+=(_,_)=> { profile.PluginGrid=false; Save(); Render(); };
         GridViewModeButton.Click+=(_,_)=> { profile.PluginGrid=true; Save(); Render(); };
         RefreshPlugins.Click+=(_,_)=>Render();
+        PluginLaunchParameters.Icon=LaunchParametersIcon(16);
+        PluginLaunchParameters.Click+=LaunchParametersClicked;
         EnableAll.Click+=async (_,_)=>await Guard(()=>SetAll(true));
         DisableAll.Click+=async (_,_)=>await Guard(()=>SetAll(false));
         void Sort(Func<List<LocalPlugin>,IEnumerable<LocalPlugin>> sort)
@@ -56,9 +58,8 @@ public sealed partial class MainWindow
 
     private ToggleSwitch InjectionSwitch()
     {
-        var toggle=new ToggleSwitch {IsOn=!profile.PlainLaunch,OffContent="",OnContent="",MinWidth=0,Width=48};
+        var toggle=LaunchToggle(()=>!profile.PlainLaunch,on=>SetPlainLaunch(!on));
         AutomationProperties.SetName(toggle,"启用注入");
-        toggle.Toggled+=(_,_)=> { profile.PlainLaunch=!toggle.IsOn; UpdateLaunchButtons(); Save(); };
         return toggle;
     }
 
@@ -164,13 +165,18 @@ public sealed partial class MainWindow
 
     private static string Category(string key) => key switch
     {
-        "EnableQuickClaim" or "ClaimAllKey" or "EnableQuickForge" or "ForgeKey" or "ToggleKey" or "CraftKey" or
-        "AutoCook" or "AutoExpedition" or "AutoCookKey" or "AutoExpeditionKey" or "RedirectCraft" => "快捷操作",
-        "HideUID" or "HideProfileUID" or "HideProfileBirthday" or "EnableCustomUIDText" or "CustomUIDText" or
-        "EnableCustomTitle" or "CustomTitleText" => "隐私与标题",
-        _ when key.StartsWith("ResinItem") => "树脂奖励",
-        _ when key.Contains("Cam") || key.Contains("Fov") => "镜头",
-        _ => "显示与其他"
+        "FpsUnlock" or "TargetFps" or "PreventDetectionPopup" or "VSync" or "LowRenderScale" or "RenderScaleValue" or
+        "DisableFog" or "EnableVolumetricCloud" or "EnableTransparentJitter" or "HideGrass" or "HideGrassIndiscriminate"
+            => "帧率与画质",
+        _ when key.Contains("Cam") || key.Contains("Fov") => "镜头与视角",
+        "TouchScreen" or "UseSystemCursor" or "EnablePaimonFollow" or "EnableAntiCensor" or "DisableCharFade" or
+        "HideQuestBanner" or "DisableUnderwaterMask" or "DisableDamageText" => "界面与显示",
+        "RedirectCraft" or "CraftKey" or "AutoCook" or "AutoCookKey" or "AutoExpedition" or "AutoExpeditionKey" or
+        "EnableQuickClaim" or "ClaimAllKey" or "EnableQuickForge" or "ForgeKey" or "RemoveTeamAnim" or
+        "EnableDomainMap" or "ClockSpeedup" => "快捷操作",
+        "HideUID" or "EnableCustomUIDText" or "CustomUIDText" or "HideProfileUID" or "HideProfileBirthday" => "隐私保护",
+        _ when key.StartsWith("ResinItem",StringComparison.Ordinal) => "奖励领取",
+        _ => "调试与其他"
     };
 
     private static Button KeyPicker(int key,Action<int> set,Func<int,bool>? validate=null)
@@ -213,11 +219,9 @@ public sealed partial class MainWindow
     private string configFilter="全部";
     private GamepadConnectionWatcher? configWatcher;
 
-    private Task EditConfig(LocalPlugin item,string initial="全部")
+    private Task EditConfig(LocalPlugin item)
     {
-        configId=item.Id;
-        configFilter=initial;
-        Navigate(5);
+        Navigate(5,plugin:item.Id);
         return Task.CompletedTask;
     }
 
@@ -231,6 +235,7 @@ public sealed partial class MainWindow
             Card("未找到本地插件",Click("打开插件管理",()=>Navigate(2,0)));
             return;
         }
+        if (configId!=item.Id) { pageSearch=""; configFilter="全部"; }
         configId=item.Id;
         var main=item.Id.Equals("Main",StringComparison.OrdinalIgnoreCase);
         var ini=new IniFile(item.Config);
@@ -238,28 +243,31 @@ public sealed partial class MainWindow
         var settings=ini.ReadAll();
         var info=settings.GetValueOrDefault("General") ?? [];
         var target=Choice("",plugins.Select(DisplayPlugin).ToArray(),
-            plugins.IndexOf(item),i=> { configId=plugins[i].Id; configFilter="全部"; Render(); });
+            plugins.IndexOf(item),i=>Navigate(5,plugin:plugins[i].Id));
         target.MinWidth=0;
         target.HorizontalAlignment=HorizontalAlignment.Stretch;
         AutomationProperties.SetName(target,LocalText.Label("配置目标"));
         var commandLabels=new List<TextBlock>();
-        Button Command(string title,string glyph,Action run)
+        Button Command(string title,IconElement icon,Action? run=null)
         {
-            var button=Click(title,run);
+            var button=run==null ? new Button() : Click(title,run);
             button.MinHeight=32;
             var label=Text(LocalText.Label(title));
             commandLabels.Add(label);
-            button.Content=Line(7,Icon(glyph,14),label);
+            button.Content=Line(7,icon,label);
             Describe(button,label.Text);
             return button;
         }
         var compact=profile.CompactPluginHeader;
+        var parameters=Command("启动参数",LaunchParametersIcon(14));
+        parameters.Click+=LaunchParametersClicked;
         var actions=Line(8,
-            Command(compact ? "展开顶部信息" : "折叠顶部信息",compact ? "\uE70D" : "\uE70E",()=>
+            Command(compact ? "展开顶部信息" : "折叠顶部信息",Icon(compact ? "\uE70D" : "\uE70E",14),()=>
                 { profile.CompactPluginHeader=!compact; Save(); Render(); }),
-            Command("插件管理","\uE74C",()=>Navigate(2,0)),
-            Command("打开当前插件目录","\uE8B7",()=>OpenFolder(Path.GetDirectoryName(item.Config)!)),
-            Command("重新读取配置","\uE72C",Render));
+            Command("插件管理",Icon("\uE74C",14),()=>Navigate(2,0)),
+            Command("打开当前插件目录",Icon("\uE8B7",14),()=>OpenFolder(Path.GetDirectoryName(item.Config)!)),
+            Command("重新读取配置",Icon("\uE72C",14),Render),
+            parameters);
         var targetLabel=Text(LocalText.Label("配置目标"));
         var selector=Pair(targetLabel,target,true);
         selector.ColumnDefinitions[1].MaxWidth=200;
@@ -303,30 +311,34 @@ public sealed partial class MainWindow
         var enabled=Line(8,InjectionSwitch(),Strong(LocalText.Label("启用注入")));
         if (!item.Enabled)
             enabled.Children.Add(Click("启用当前插件",()=>{ item.SetEnabled(true); Save(); Render(); }));
-        var search=Field("","");
+        var search=Field("",pageSearch);
         search.PlaceholderText="搜索设置名称或配置键";
         search.Width=254;
         search.MaxWidth=320;
         search.HorizontalAlignment=HorizontalAlignment.Right;
         AutomationProperties.SetName(search,"搜索设置");
-        var groups=new[]{"全部","快捷操作","隐私与标题","树脂奖励","镜头","显示与其他"};
+        var groups=new[]{"全部","帧率与画质","镜头与视角","界面与显示","快捷操作","隐私保护","奖励领取","调试与其他"};
         var group=new ComboBox {ItemsSource=groups.Select(LocalText.Label).ToArray(),
-            SelectedIndex=Math.Max(0,Array.IndexOf(groups,configFilter)),Width=136,Visibility=Show(main)};
+            SelectedIndex=Math.Max(0,Array.IndexOf(groups,configFilter)),Width=136};
         AutomationProperties.SetName(group,"配置分组");
-        var filters=Pair(enabled,Pair(search,group),true);
-        filters.SizeChanged+=(_,e)=>search.Width=Math.Clamp(e.NewSize.Width-enabled.ActualWidth-168,120,320);
+        var collapse=new CheckBox { Content=LocalText.Label("自动折叠关联参数"),IsChecked=profile.AutoCollapsePluginOptions };
+        var options=Line(16,group,collapse);
+        options.Visibility=Show(main);
+        var filters=Pair(enabled,Pair(search,options),true);
+        filters.SizeChanged+=(_,e)=>search.Width=Math.Clamp(e.NewSize.Width-enabled.ActualWidth-options.ActualWidth-32,120,320);
         filters.Margin=new Thickness(0,0,0,12);
         Toolbar.Children.Add(filters);
 
         var editable=settings.Where(p=>p.Value.ContainsKey("Value") && !p.Key.Equals("General",StringComparison.OrdinalIgnoreCase)).ToArray();
         if (editable.Length==0)
         {
-            search.Visibility=group.Visibility=Visibility.Collapsed;
+            search.Visibility=options.Visibility=Visibility.Collapsed;
             Body.Children.Add(Muted("此插件没有可编辑的配置项。如插件附带 config.ini，请导入包含该文件和 DLL 的文件夹或压缩包。"));
             return;
         }
         Body.Children.Add(PresetStrip(item));
-        var fields=new List<(string Key,string Id,string Label,FrameworkElement Row)>();
+        var fields=new List<(string Key,string Id,string Label,string? Parent,FrameworkElement Row)>();
+        var switches=new Dictionary<string,ToggleSwitch>();
         var gamepads=new List<Action<GamepadFamilies>>();
         var pinnedRows=new ActionRows { ColumnGap=24,RowGap=24 };
         var divider=new Microsoft.UI.Xaml.Shapes.Rectangle { Style=StyleFor("RowDividerStyle"),Margin=new Thickness(0,8,0,8) };
@@ -336,31 +348,47 @@ public sealed partial class MainWindow
         Body.Children.Add(grid);
         var empty=Muted("找不到匹配的设置");
         Body.Children.Add(empty);
-        void Filter(bool animate=false)
+        void RefreshChildren()
         {
-            pinnedRows.Children.Clear();
-            grid.Children.Clear();
-            var term=search.Text.Trim();
-            foreach (var f in fields.OrderByDescending(f=>main && configFilter=="快捷操作" &&
-                             f.Key is "EnableQuickClaim" or "ClaimAllKey" or "EnableQuickForge" or "ForgeKey"))
-            {
-                bool match=term.Length>0
-                    ? (f.Key+" "+f.Label+" "+LocalText.Label(f.Label)).Contains(term,StringComparison.OrdinalIgnoreCase)
-                    : !main || group.SelectedIndex<=0 || Category(f.Key)==configFilter;
-                if (match) (profile.Pinned.Contains(f.Id) ? pinnedRows : grid).Children.Add(f.Row);
-            }
-            if (animate)
-            {
-                int index=0;
-                foreach (var field in pinnedRows.Children.Concat(grid.Children).OfType<FrameworkElement>().Take(16))
-                    Motion.RevealField(field,index++);
-            }
-            bool pinned=pinnedRows.Children.Count>0, regular=grid.Children.Count>0;
+            // Keep the focused switch in place and leave the hidden editors' values untouched.
+            bool fold=profile.AutoCollapsePluginOptions && string.IsNullOrWhiteSpace(search.Text);
+            foreach (var f in fields)
+                if (f.Parent!=null && switches.TryGetValue(f.Parent,out var parent))
+                    f.Row.Visibility=Show(!fold || parent.IsOn);
+            bool pinned=pinnedRows.Children.Any(c=>c.Visibility==Visibility.Visible);
+            bool regular=grid.Children.Any(c=>c.Visibility==Visibility.Visible);
             pinnedRows.Visibility=Show(pinned);
             grid.Visibility=Show(regular);
             divider.Visibility=Show(pinned && regular);
             empty.Visibility=Show(!pinned && !regular);
-            Scroll.ChangeView(null,0,null,true);
+        }
+        void Filter(bool animate=false)
+        {
+            pinnedRows.Children.Clear();
+            grid.Children.Clear();
+            pageSearch=search.Text;
+            var term=pageSearch.Trim();
+            var matches=term.Length==0 ? null : fields.Where(f=>
+                (f.Key+" "+f.Label+" "+LocalText.Label(f.Label)).Contains(term,StringComparison.OrdinalIgnoreCase))
+                .Select(f=>f.Key).ToHashSet();
+            var parents=matches==null ? null : fields.Where(f=>f.Parent!=null && matches.Contains(f.Key))
+                .Select(f=>f.Parent!).ToHashSet();
+            foreach (var f in fields.OrderByDescending(f=>main && configFilter=="快捷操作" &&
+                             f.Key is "EnableQuickClaim" or "ClaimAllKey" or "EnableQuickForge" or "ForgeKey"))
+            {
+                bool match=matches!=null
+                    ? matches.Contains(f.Key) || parents!.Contains(f.Key) || f.Parent!=null && matches.Contains(f.Parent)
+                    : !main || group.SelectedIndex<=0 || Category(f.Key)==configFilter;
+                if (match) (profile.Pinned.Contains(f.Id) ? pinnedRows : grid).Children.Add(f.Row);
+            }
+            RefreshChildren();
+            if (animate)
+            {
+                int index=0;
+                foreach (var field in pinnedRows.Children.Concat(grid.Children).OfType<FrameworkElement>()
+                             .Where(c=>c.Visibility==Visibility.Visible).Take(16))
+                    Motion.RevealField(field,index++);
+            }
         }
         foreach (var (key,data) in editable)
         {
@@ -417,10 +445,12 @@ public sealed partial class MainWindow
                 bool numeric=value is "0" or "1";
                 bool On()=>value=="1" || value.Equals("true",StringComparison.OrdinalIgnoreCase);
                 var toggle=new ToggleSwitch { IsOn=On(),OnContent=LocalText.Label("开"),OffContent=LocalText.Label("关"),MinWidth=0 };
+                if (main) switches[key]=toggle;
                 toggle.Toggled+=(_,_)=>
                 {
                     if (toggle.IsOn==On()) return;
                     if (!Commit(numeric ? toggle.IsOn ? "1" : "0" : toggle.IsOn ? "true" : "false")) toggle.IsOn=On();
+                    else if (main) RefreshChildren();
                 };
                 editor=toggle;
             }
@@ -470,22 +500,42 @@ public sealed partial class MainWindow
             AutomationProperties.SetName(editor,label);
             var row=Stack(8,line,editor);
             row.Style=(Style)Application.Current.Resources["PluginSettingContainerStyle"];
-            fields.Add((key,id,label,row));
+            fields.Add((key,id,label,main ? PluginOptions.ParentSwitch(key) : null,row));
             pin.Click+=(_,_)=>
             {
                 if (!profile.Pinned.Remove(id)) profile.Pinned.Add(id);
                 Save();
                 MarkPin();
-                Motion.MovePinned(row,Scroll,fields.Select(f=>f.Row),()=>Filter());
+                Motion.MovePinned(row,Scroll,fields.Select(f=>f.Row),()=>
+                {
+                    var offset=Scroll.VerticalOffset;
+                    Filter();
+                    Scroll.UpdateLayout();
+                    Scroll.ChangeView(null,offset,null,true);
+                });
             };
         }
-        search.TextChanged+=(_,_)=>Filter();
+        if (main)
+        {
+            collapse.Click+=(_,_)=>
+            {
+                profile.AutoCollapsePluginOptions=collapse.IsChecked==true;
+                RefreshChildren();
+                Save();
+            };
+            // Some child settings were added much later than their switch in the INI.
+            var order=fields.Select((f,i)=>(f.Key,i)).ToDictionary(p=>p.Key,p=>p.i);
+            fields=fields.OrderBy(f=>order.GetValueOrDefault(f.Parent ?? f.Key,order[f.Key]))
+                .ThenBy(f=>f.Parent!=null).ToList();
+        }
+        search.TextChanged+=(_,_)=> { Filter(); Scroll.ChangeView(null,0,null,true); };
         group.SelectionChanged+=(_,_)=>
         {
             if (group.SelectedIndex<0) return;
             configFilter=groups[group.SelectedIndex];
-            search.Text="";
-            Filter();
+            if (search.Text.Length>0) search.Text="";
+            else Filter();
+            Scroll.ChangeView(null,0,null,true);
         };
         Filter(animate:true);
         if (gamepads.Count!=0)

@@ -61,6 +61,8 @@ public class MigrationTests
                     "将强制结束当前游戏，未保存的进度可能会丢失。","游戏进程与启动记录不符，已取消退出。",
                     "界面语言","显示主界面","MCP管理","退出","签到详情","刷新状态","今日已签到","今日未签到","便笺","管理账号与角色","未绑定角色",
                     "导航侧栏","入口顺序","上移","下移","恢复默认顺序","宽度","高度","预设","跟随游戏",
+                    "全部","帧率与画质","镜头与视角","界面与显示","快捷操作","隐私保护","奖励领取","调试与其他","自动折叠关联参数",
+                    "启动参数","启动方式","注入启动","普通启动","注入启动会加载已启用的插件。","忽略插件版本限制","开启后，启动器将忽略插件声明的游戏版本要求。不兼容的插件可能导致游戏崩溃，请谨慎操作。",
                     "硬件信息","显示适配器","处理器","物理内存"})
                     Assert.False(string.IsNullOrWhiteSpace(labels.GetValueOrDefault("UI."+key)));
                 Assert.DoesNotContain("UI.强制合并预下载",labels.Keys);
@@ -102,6 +104,37 @@ public class MigrationTests
         Assert.Equal(144,prefs.Resolve(prefs.Keys[3],60));
         prefs.Keys[4]=prefs.Increase;
         Assert.Throws<ArgumentException>(prefs.Validate);
+    }
+
+    [Fact]
+    public void PluginOptionsCollapseByDefaultAndRememberOptOut()
+    {
+        var profile=System.Text.Json.JsonSerializer.Deserialize<LocalProfile>("{}")!;
+        Assert.True(profile.AutoCollapsePluginOptions);
+        profile.AutoCollapsePluginOptions=false;
+        var saved=System.Text.Json.JsonSerializer.Serialize(profile);
+        Assert.False(System.Text.Json.JsonSerializer.Deserialize<LocalProfile>(saved)!.AutoCollapsePluginOptions);
+    }
+
+    [Fact]
+    public void MainPluginChildrenHaveIndependentBooleanParents()
+    {
+        using var template=typeof(PluginOptions).Assembly.GetManifestResourceStream("MainPlugin.config.ini")!;
+        using var reader=new StreamReader(template);
+        var fields=Helpers.IniFile.Parse(reader.ReadToEnd().Split('\n'));
+        foreach (var key in fields.Keys)
+        {
+            if (PluginOptions.ParentSwitch(key) is not { } parent) continue;
+            Assert.Equal("bool",fields[parent]["Type"]);
+            Assert.Null(PluginOptions.ParentSwitch(parent));
+        }
+        Assert.Equal("EnableFreeCam",PluginOptions.ParentSwitch("FreeCamLockKey"));
+        Assert.Equal("EnableCameraOffset",PluginOptions.ParentSwitch("CameraOffsetY"));
+        Assert.Equal("EnableCustomTitle",PluginOptions.ParentSwitch("CustomTitleText"));
+        Assert.Equal("EnableCustomUIDText",PluginOptions.ParentSwitch("CustomUIDText"));
+        Assert.Null(PluginOptions.ParentSwitch("ToggleKey"));
+        Assert.Null(PluginOptions.ParentSwitch("PreventDetectionPopup"));
+        Assert.Null(PluginOptions.ParentSwitch("DisableCameraCollision"));
     }
 
     [Fact]

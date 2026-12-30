@@ -64,6 +64,7 @@ public sealed partial class MainWindow
             profile.PreviewServer=i;
             _ = GuardAsync(() => home.RefreshAsync(profile));
         });
+        target.IsEnabled=operation==null;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(target,"预下载目标");
         var latest=Bound(nameof(home.Latest));
         Border Stat(string title,TextBlock value)
@@ -100,13 +101,15 @@ public sealed partial class MainWindow
             Grid.SetRow(right,narrow ? 2 : 0);
         };
         Body.Children.Add(content);
+        var parameters=Tool("启动参数","启动参数、显示器与分辨率",LaunchParametersIcon(22),new Button(),true);
+        parameters.Click+=LaunchParametersClicked;
         var actions=Columns(3,
             Tool("预下载","提前下载下一版本的游戏资源","\uE896",()=>Maintain(Operation.Predownload),true),
             Tool("合并更新","安装正式更新或提前合并预下载","\uE72C",()=>Maintain(Operation.Merge),true),
             Tool("验证游戏","校验并修复本地文件","\uEAC8",()=>Guard(()=>OpenMaintenanceWindow(null)),true),
             Tool("资源管理","安装游戏与清理缓存","\uE8B7",()=>Guard(()=>Navigate(1,3)),true),
             Tool("SwitchServerTitle".GetLocalized(),"ServerSwitchCaption".GetLocalized(),"\uF18D",SwitchServer,true),
-            Tool("启动配置","启动参数、显示器与分辨率","\uE9D9",()=>Guard(()=>Navigate(4,4)),true));
+            parameters);
         actions.ColumnSpacing=actions.RowSpacing=16;
         Grid.SetColumnSpan(actions,2);
         Grid.SetRow(actions,1);
@@ -139,7 +142,27 @@ public sealed partial class MainWindow
             Setting("清理分块缓存",ButtonFor("清理",()=>Maintain(Operation.ClearCache)),"检查并清理本地下载缓存","\uE74D"));
     }
 
-    private void LaunchOptions()
+    private PathIcon LaunchParametersIcon(double size)
+    {
+        // Each PathIcon needs its own geometry, including after changing the theme.
+        var icon=(PathIcon)((DataTemplate)Root.Resources["LaunchParametersIconTemplate"]).LoadContent();
+        // Shrinking the icon slot alone clips the 20-unit path on compact buttons.
+        if (size<20)
+        {
+            double scale=(size-1)/20;
+            icon.Data.Transform=new ScaleTransform { ScaleX=scale,ScaleY=scale };
+        }
+        icon.Width=icon.Height=size;
+        return icon;
+    }
+
+    private void SetPlainLaunch(bool plain)
+    {
+        profile.PlainLaunch=plain;
+        UpdateLaunchButtons();
+    }
+
+    private UIElement[] LaunchOptionRows(Flyout? flyout=null)
     {
         var monitors=MonitorHelper.GetAll();
         var names=new List<string> { "自动选择" };
@@ -182,10 +205,19 @@ public sealed partial class MainWindow
             Warn("");
             if (profile.Size==value) return;
             profile.Size=value;
-            Save();
+            SaveLaunchOptions();
         }
-        if (LocalProfile.Resolution(profile.Size) is { } size) Fill(size.Width,size.Height);
-        else if (!string.IsNullOrWhiteSpace(profile.Size)) Warn("原分辨率无效，请重新填写或选择预设。");
+        (string Width,string Height) displayedSize=default;
+        void LoadSize(string value)
+        {
+            var size=LocalProfile.Resolution(value);
+            Fill(size?.Width ?? 0,size?.Height ?? 0);
+            displayedSize=(width.Text,height.Text);
+            Warn(!string.IsNullOrWhiteSpace(value) && size==null
+                ? "原分辨率无效，请重新填写或选择预设。" : "");
+        }
+        LoadSize(profile.Size);
+        WatchLaunchOption(width,()=>profile.Size,LoadSize);
         foreach (var input in new[]{width,height})
         {
             input.LosingFocus+=(_,e)=> { if (e.NewFocusedElement!=width && e.NewFocusedElement!=height) Commit(); };
@@ -197,18 +229,52 @@ public sealed partial class MainWindow
             Preset("4K · 3840 × 2160",3840,2160),Preset("16:10 · 1920 × 1200",1920,1200),
             Preset("16:10 · 2560 × 1600",2560,1600),Preset("21:9 · 3440 × 1440",3440,1440));
         var resolution=Line(8,width,Text("×"),height,presets);
-        var args=Field("",profile.ExtraArguments,s=>profile.ExtraArguments=s);
+        var args=Field("",profile.ExtraArguments);
+        WatchLaunchOption(args,()=>profile.ExtraArguments,value=>args.Text=value);
+        void CommitArguments()
+        {
+            var value=args.Text.Trim();
+            if (value==profile.ExtraArguments) return;
+            profile.ExtraArguments=value;
+            SaveLaunchOptions();
+        }
+        args.LostFocus+=(_,_)=>CommitArguments();
+        void Flush()
+        {
+            if (args.Text!=profile.ExtraArguments) CommitArguments();
+            if ((width.Text,height.Text)!=displayedSize) Commit();
+        }
+        void OnActivated(object sender,WindowActivatedEventArgs e)
+        {
+            if (e.WindowActivationState==WindowActivationState.Deactivated) Flush();
+        }
+        void OnClosed(object sender,WindowEventArgs e) => Flush();
+        if (flyout!=null)
+        {
+            // Light dismissal can skip Closing and LostFocus. Flush is safe to repeat.
+            flyout.Closing+=(_,_)=>Flush();
+            flyout.Closed+=(_,_)=>
+            {
+                Flush();
+                if ((width.Text,height.Text)!=displayedSize && hint.Visibility==Visibility.Visible)
+                    ShowNotice("分辨率输入不完整或无效，已保留原设置。");
+            };
+        }
+        else WhileLoaded(args,()=> { Activated+=OnActivated; Closed+=OnClosed; },
+            ()=> { Activated-=OnActivated; Closed-=OnClosed; });
         args.PlaceholderText="输入附加启动参数";
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(args,"附加启动参数");
         var advanced=Stack(0,Setting("附加启动参数",new Grid(),glyph:"\uF2EF"),
             new StackPanel { Style=StyleFor("RowSubPanelStyle"),Children={args} });
-        Card("启动参数",
-            SwitchRow("使用自定义启动参数","关闭后保留现有参数。HDR 和启动后行为单独控制。",!profile.DisableLaunchArguments,
-                v=>profile.DisableLaunchArguments=!v,"\uF677"),
-            Setting("窗口模式",Choice("",["跟随游戏","全屏","窗口","无边框窗口"],profile.WindowMode,i=>profile.WindowMode=i),glyph:"\uE684"),
-            Setting("显示器",Choice("",names.ToArray(),ids.IndexOf(profile.Monitor),i=>profile.Monitor=ids[i]),glyph:"\uF359"),
+        return [
+            Setting("启动方式",LaunchChoice(["注入启动","普通启动"],()=>profile.PlainLaunch ? 1 : 0,
+                i=>SetPlainLaunch(i==1)),"注入启动会加载已启用的插件。","\uF606"),
+            Setting("使用自定义启动参数",LaunchToggle(()=>!profile.DisableLaunchArguments,v=>profile.DisableLaunchArguments=!v),
+                "关闭后保留现有参数。HDR 和启动后行为单独控制。","\uF2EF"),
+            Setting("窗口模式",LaunchChoice(["跟随游戏","全屏","窗口","无边框窗口"],()=>profile.WindowMode,i=>profile.WindowMode=i),glyph:"\uE684"),
+            Setting("显示器",LaunchChoice(names.ToArray(),()=>ids.IndexOf(profile.Monitor),i=>profile.Monitor=ids[i]),glyph:"\uF359"),
             Setting("识别显示器",Click("识别",MonitorHelper.IdentifyAll),"在各个屏幕上显示编号。","\uF359"),
-            Setting("分辨率",resolution,"留空时沿用游戏设置。","\uF689",hint),
+            Setting("分辨率",resolution,flyout==null ? "留空时沿用游戏设置。" : "留空跟随游戏。","\uF689",hint),
             Setting("使用屏幕分辨率",Click("自动填入",()=>
             {
                 var screen=monitors.FirstOrDefault(m=>profile.Monitor==0 ? m.IsPrimary : m.Index==profile.Monitor)
@@ -216,14 +282,17 @@ public sealed partial class MainWindow
                 Fill(screen.Width,screen.Height);
                 Commit();
             }),"使用所选显示器的当前分辨率。","\uF689"),
-            Setting("HDR",Choice("",["跟随游戏","开启","关闭"],profile.Hdr,i=>profile.Hdr=i),glyph:"\uE1F7"),
+            Setting("HDR",LaunchChoice(["跟随游戏","开启","关闭"],()=>profile.Hdr,i=>profile.Hdr=i),glyph:"\uE1F7"),
             advanced,
-            Setting("插件重名检查",Choice("",["全部启用的插件","仅主插件","关闭"],profile.ConflictScope,i=>profile.ConflictScope=i),glyph:"\uE9EB"),
-            Setting("启动后",Choice("",["保持窗口","收进托盘","退出启动器"],profile.AfterLaunch,i=>profile.AfterLaunch=i),glyph:"\uE997"));
+            Setting("插件重名检查",LaunchChoice(["全部启用的插件","仅主插件","关闭"],()=>profile.ConflictScope,i=>profile.ConflictScope=i),glyph:"\uE9EB"),
+            Setting("忽略插件版本限制",LaunchToggle(()=>profile.IgnorePluginGameVersion,v=>profile.IgnorePluginGameVersion=v),
+                "开启后，启动器将忽略插件声明的游戏版本要求。不兼容的插件可能导致游戏崩溃，请谨慎操作。","\uE795",critical:true),
+            Setting("启动后",LaunchChoice(["保持窗口","收进托盘","退出启动器"],()=>profile.AfterLaunch,i=>profile.AfterLaunch=i),glyph:"\uE997")
+        ];
     }
 
     private DropDownButton ShortcutMenu() => Options("创建快捷方式",
-        ("普通启动",()=>Guard(()=>Shortcut(false))),("插件启动",()=>Guard(()=>Shortcut(true))));
+        ("普通启动",()=>Guard(()=>Shortcut(false))),("注入启动",()=>Guard(()=>Shortcut(true))));
 
     private Border GameAccounts()
     {
@@ -293,13 +362,13 @@ public sealed partial class MainWindow
             rows.Children.Add(Pair(label,change));
         }
         if (rows.Children.Count==0) rows.Children.Add(Muted("暂无本机账号。点击右上角的加号保存当前账号。"));
-        return Glass(Stack(16,Pair(header,capture),new ScrollViewer { MaxHeight=260,Content=rows }),20);
+        return Glass(Stack(16,Pair(header,capture),innerList=new ScrollViewer { MaxHeight=260,Content=rows }),20);
     }
 
     private void Shortcut(bool plugins)
     {
         dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")!)!;
-        string name = plugins ? "原神 · 插件启动" : "原神 · 普通启动";
+        string name = "原神 · "+LocalText.Label(plugins ? "注入启动" : "普通启动");
         var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),name+" · 原神英灵殿.lnk");
         dynamic shortcut = shell.CreateShortcut(path);
         shortcut.TargetPath = Environment.ProcessPath;
@@ -331,41 +400,95 @@ public sealed partial class MainWindow
         finally { startupVersionCheck=null; }
     }
 
-    private async Task Maintain(Operation kind)
+    private Operation? operationKind;
+    private string? LaunchBlock => operationKind switch
+    {
+        Operation.Install=>"正在安装",Operation.Update or Operation.Merge=>"正在更新",
+        Operation.Repair=>"正在校验",Operation.Convert=>"正在转服",Operation.ClearCache=>"正在清理缓存",
+        _=>null
+    };
+
+    private void SetOperation(CancellationTokenSource? stop,Operation? kind)
+    {
+        operation=stop;
+        operationKind=kind;
+        PredownloadButton.IsEnabled=stop==null;
+        UpdateLaunchButtons();
+    }
+
+    private async Task Maintain(Operation kind,Maintenance.Pending? resume=null)
     {
         if (operation != null) throw new InvalidOperationException("已有维护任务正在运行");
         startupVersionCheck?.Cancel();
         using var stop = new CancellationTokenSource();
-        operation = stop;
-        PredownloadButton.IsEnabled=false;
+        if (starting && kind is not (Operation.Predownload or Operation.Check))
+            throw new InvalidOperationException("请等待游戏启动完成");
+        SetOperation(stop,kind);
+        if (page==1) Render();
         TaskProgress.Visibility = Visibility.Visible;
+        Cancel.IsEnabled = true;
         EnterFeedback(TaskProgress, ProgressOffset);
         Bar.IsIndeterminate = true;
         string dir = profile.DirectoryPath;
-        int region = profile.PreviewServer;
+        int region = resume==null ? profile.PreviewServer : 0;
         var scheme = installScheme;
         var dispatcher = DispatcherQueue;
         var language = installLanguage;
         var clock = Stopwatch.StartNew();
         long tick = -200;
+        var monitor=new GameServerDownloadMonitor();
+        var sampler=new DispatcherTimer { Interval=TimeSpan.FromSeconds(1) };
+        long previousBytes=0,previousMs=0;
+        long? cached=null;
+        GameServerConversionProgress latest=default;
+        DownloadDetails.Visibility=Show(kind==Operation.Predownload);
+        DownloadDetails.IsChecked=false;
+        DetailArrow.Glyph="\uE70D";
+        DownloadSpeed.Text="等待下载 · 查看详情";
+        DownloadSummary.Visibility=Visibility.Collapsed;
+        DownloadSummary.Text=$"{dir}\n正在检查资源和本地缓存…";
+        sampler.Tick+=(_,_)=>
+        {
+            if (stop.IsCancellationRequested) return;
+            long bytes=monitor.TotalBytesTransferred,now=clock.ElapsedMilliseconds;
+            double speed=(bytes-previousBytes)*1000d/Math.Max(1,now-previousMs);
+            previousBytes=bytes;
+            previousMs=now;
+            if (cached==null || latest.TotalBytes<=0) return;
+            // Network traffic includes retries. Only verified chunks contribute to progress.
+            var done=latest.DoneBytes;
+            var eta=DownloadEstimate.Remaining(latest.TotalBytes-done,speed);
+            DownloadSpeed.Text=$"{Maintenance.Size((long)speed)}/s · {eta}";
+            DownloadSummary.Text=$"{dir}\n已完成 {Maintenance.Size(done)} / {Maintenance.Size(latest.TotalBytes)}\n"+
+                $"复用缓存 {Maintenance.Size(cached.Value)} · 本次传输 {Maintenance.Size(bytes)}\n"+
+                $"分块 {latest.DoneChunks:N0} / {latest.TotalChunks:N0}";
+        };
+        if (kind==Operation.Predownload) sampler.Start();
         void Log(string text) => dispatcher.TryEnqueue(() =>
         {
             RecordMaintenance(text);
-            if (operation == stop) TaskStatus.Text = text;
+            if (operation == stop && !stop.IsCancellationRequested) TaskStatus.Text = text;
         });
         void Report(GameServerConversionProgress p)
         {
-            if (operation != stop) return;
+            if (operation != stop || stop.IsCancellationRequested) return;
+            if (kind==Operation.Predownload)
+            {
+                if (p.PendingChunks!=null) cached=p.DoneBytes;
+                else if (p.DoneBytes<latest.DoneBytes) return;
+                latest=p;
+            }
             var done = p.TotalBytes > 0 ? p.DoneBytes : p.DoneChunks;
             var total = p.TotalBytes > 0 ? p.TotalBytes : p.TotalChunks;
             Bar.IsIndeterminate = total <= 0;
             if (total > 0) Bar.Value = Math.Clamp(done * 100d / total, 0, 100);
-            TaskStatus.Text = p.Stage + (p.TotalBytes > 0 ? $" · {Maintenance.Size(done)} / {Maintenance.Size(total)}" : "");
+            TaskStatus.Text = kind==Operation.Predownload && total>0 ? $"{p.Stage} · {Bar.Value:F1}%"
+                : p.Stage + (p.TotalBytes > 0 ? $" · {Maintenance.Size(done)} / {Maintenance.Size(total)}" : "");
         }
         var reporter = new CallbackProgress(p =>
         {
             var now = clock.ElapsedMilliseconds;
-            if (now - Interlocked.Read(ref tick) < 150) return;
+            if (p.PendingChunks==null && p.DoneChunks!=p.TotalChunks && now - Interlocked.Read(ref tick) < 150) return;
             Interlocked.Exchange(ref tick,now);
             dispatcher.TryEnqueue(() => Report(p));
         });
@@ -378,9 +501,11 @@ public sealed partial class MainWindow
                 Operation.Predownload => Confirm(message,"预下载","开始下载"),
                 _ => Confirm(message)
             };
-            var result = await Task.Run(() => maintenance.Value.RunAsync(kind,dir,region,scheme,language,ConfirmTask,reporter,Log,stop.Token));
+            var result = await Task.Run(() => maintenance.Value.RunAsync(kind,dir,region,scheme,language,ConfirmTask,reporter,Log,stop.Token,monitor,resume));
             Log(result);
-            if (result != Maintenance.NothingToUpdate) Notify(result);
+            if (result==Maintenance.NothingToUpdate)
+                ShowNotice(kind==Operation.Predownload ? "当前无需预下载" : "当前已是最新版本",InfoBarSeverity.Success);
+            else Notify(result);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -389,11 +514,11 @@ public sealed partial class MainWindow
         }
         finally
         {
-            operation = null;
+            sampler.Stop();
+            SetOperation(null,null);
             TaskProgress.Visibility = Visibility.Collapsed;
             if (page is 0 or 1) Render();
-            try { await home.RefreshAsync(profile); }
-            finally { PredownloadButton.IsEnabled=operation==null; }
+            await home.RefreshAsync(profile);
         }
     }
 

@@ -10,7 +10,10 @@ public sealed partial class TrayMenu : Window
 {
     private readonly TaskCompletionSource loaded = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    internal TrayMenu(Action launch,Action showMain,Action manageMcp,Action exit)
+    private Action? updateLaunch;
+    internal void RefreshLaunch() => updateLaunch?.Invoke();
+
+    internal TrayMenu(Func<string> launchLabel,Action launch,Action showMain,Action manageMcp,Action exit)
     {
         InitializeComponent();
         // A tray-only launch has no visible XAML root. Give the flyout its own invisible anchor.
@@ -24,7 +27,7 @@ public sealed partial class TrayMenu : Window
         SetWindowLongPtrW(hwnd,exStyle,GetWindowLongPtrW(hwnd,exStyle)|layered|toolWindow);
         SetLayeredWindowAttributes(hwnd,0,0,2);
 
-        Add("启动游戏","\uE768",launch);
+        Add("启动游戏","\uE768",launch,launchLabel);
         Add("显示主界面","\uE80F",showMain);
         Add("MCP管理","\uE713",manageMcp);
         Add("退出","\uE7E8",exit);
@@ -34,21 +37,26 @@ public sealed partial class TrayMenu : Window
         Menu.Closed+=(_,_)=> { if (!Menu.IsOpen) AppWindow?.Hide(); };
     }
 
-    private void Add(string label,string glyph,Action action)
+    private void Add(string label,string glyph,Action action,Func<string>? dynamicLabel=null)
     {
         var content=new StackPanel { Spacing=3 };
-        content.Children.Add(new FontIcon { Glyph=glyph,FontSize=20,HorizontalAlignment=HorizontalAlignment.Center });
+        var icon=new FontIcon { Glyph=glyph,FontSize=20,HorizontalAlignment=HorizontalAlignment.Center };
+        content.Children.Add(icon);
         var caption=new TextBlock { Style=(Style)Application.Current.Resources["CaptionTextBlockStyle"],
             TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap };
         content.Children.Add(caption);
         var button=new Button { Content=content };
         Grid.SetRow(button,Actions.Children.Count/2);
         Grid.SetColumn(button,Actions.Children.Count%2);
-        Menu.Opening+=(_,_)=>
+        void Update()
         {
-            caption.Text=LocalText.Label(label);
+            var text=dynamicLabel?.Invoke() ?? label;
+            caption.Text=LocalText.Label(text);
+            icon.Glyph=text==label ? glyph : text=="游戏运行中" ? "\uE73E" : "\uE823";
             AutomationProperties.SetName(button,caption.Text);
-        };
+        }
+        if (dynamicLabel!=null) updateLaunch=Update;
+        Menu.Opening+=(_,_)=>Update();
         button.Click+=(_,_)=> { Menu.Hide(); action(); };
         Actions.Children.Add(button);
     }

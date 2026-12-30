@@ -123,7 +123,7 @@ public sealed partial class MainWindow
             presets.EnsureCurrent(item);
             Refresh();
         }));
-        var strip=new ScrollViewer { Content=switches,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,
+        var strip=presetStrip=new ScrollViewer { Content=switches,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,
             HorizontalScrollMode=ScrollMode.Enabled,VerticalScrollMode=ScrollMode.Disabled,VerticalScrollBarVisibility=ScrollBarVisibility.Disabled };
         var header=Strong(LocalText.Label("配置预设"));
         if (presets.Current==null) header.Text+=" · 未选择";

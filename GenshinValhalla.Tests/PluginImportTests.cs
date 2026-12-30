@@ -88,6 +88,36 @@ public sealed class PluginImportTests : IDisposable
         await Assert.ThrowsAsync<InvalidOperationException>(()=>PluginCatalog.PrepareForLaunchAsync(profile,Library,"7.2.0"));
     }
 
+    [Theory]
+    [InlineData("7.3", "7.4.0")]
+    [InlineData("7.3", null)]
+    [InlineData("invalid", "7.3.0")]
+    public async Task OnlyGameVersionRestrictionsCanBeIgnored(string rule,string? gameVersion)
+    {
+        var profile=System.Text.Json.JsonSerializer.Deserialize<LocalProfile>("{}")!;
+        Assert.False(profile.IgnorePluginGameVersion);
+        var folder=Directory.CreateDirectory(Path.Combine(Library,"Main")).FullName;
+        var path=Path.Combine(folder,"config.ini");
+        File.WriteAllText(path,$"[General]\nName=Example\nFile=Demo.dll\nGameVersion={rule}\n");
+        var before=File.ReadAllBytes(path);
+        var dll=Path.Combine(folder,"Demo.dll");
+        File.WriteAllText(dll,"fixture");
+        Task Prepare()=>PluginCatalog.PrepareForLaunchAsync(profile,Library,gameVersion);
+        await Assert.ThrowsAsync<InvalidOperationException>(Prepare);
+        profile.IgnorePluginGameVersion=true;
+        await Prepare();
+        Assert.Equal(before,File.ReadAllBytes(path));
+        profile.IgnorePluginGameVersion=false;
+        await Assert.ThrowsAsync<InvalidOperationException>(Prepare);
+        profile.IgnorePluginGameVersion=true;
+        var other=Directory.CreateDirectory(Path.Combine(Library,"Other")).FullName;
+        File.WriteAllText(Path.Combine(other,"config.ini"),Config);
+        Assert.Contains("同名插件",(await Assert.ThrowsAsync<IOException>(Prepare)).Message);
+        File.Move(Path.Combine(other,"config.ini"),Path.Combine(other,"config.ini.disabled"));
+        File.Delete(dll);
+        Assert.Contains("插件缺失",(await Assert.ThrowsAsync<IOException>(Prepare)).Message);
+    }
+
     [Fact]
     public async Task StandaloneDllKeepsGeneratedConfig()
     {

@@ -174,7 +174,8 @@ public static class MonitorHelper
                 appWindow.Move(new Windows.Graphics.PointInt32(centeredX, centeredY));
             }
 
-            window.Activate();
+            // Display the number without taking focus from the launch options flyout.
+            window.AppWindow.Show(false);
 
             var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
             timer.Tick += (s, args) =>

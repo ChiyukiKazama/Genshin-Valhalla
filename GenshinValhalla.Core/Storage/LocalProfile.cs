@@ -16,6 +16,7 @@ public sealed class LocalProfile
     public int Monitor { get; set; }
     public string Size { get; set; } = "";
     public int ConflictScope { get; set; }
+    public bool IgnorePluginGameVersion { get; set; }
     public int AfterLaunch { get; set; }
     public int PreviewServer { get; set; }
     public bool AutoCheckin { get; set; }
@@ -53,6 +54,7 @@ public sealed class LocalProfile
     public bool PluginGrid { get; set; }
     public bool HideWidgets { get; set; }
     public bool CompactPluginHeader { get; set; }
+    public bool AutoCollapsePluginOptions { get; set; } = true;
     public int Width { get; set; } = 1360;
     public int Height { get; set; } = 768;
     // The saved window bounds are in physical pixels. The desktop layout uses logical units.

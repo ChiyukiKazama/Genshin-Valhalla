@@ -87,7 +87,7 @@ internal static class PluginCatalog
     {
         var enabled = Read(profile,library).Where(p => p.Enabled).ToList();
         if (enabled.Count == 0) throw new InvalidOperationException("请先启用插件，或使用普通启动");
-        await VerifyAsync(enabled,gameVersion,profile.ConflictScope);
+        await VerifyAsync(enabled,gameVersion,profile.ConflictScope,profile.IgnorePluginGameVersion);
     }
 
     public static string[] Conflicts(IEnumerable<LocalPlugin> plugins,int scope)
@@ -99,14 +99,15 @@ internal static class PluginCatalog
             .Select(g=>g.Key+" · "+string.Join("、",g.Select(x=>x.Id))).ToArray();
     }
 
-    public static async Task VerifyAsync(List<LocalPlugin> plugins, string? gameVersion, int conflictScope)
+    public static async Task VerifyAsync(List<LocalPlugin> plugins, string? gameVersion, int conflictScope,
+        bool ignorePluginGameVersion=false)
     {
         var conflicts=Conflicts(plugins,conflictScope);
         if (conflicts.Length>0)
             throw new IOException("存在同名插件，请先禁用其中一个版本。\n"+string.Join("\n",conflicts));
         foreach (var plugin in plugins)
         {
-            if (plugin.Rule is { } rule && (!PluginGameVersionRequirement.TryParse(rule, out var req, out _)
+            if (!ignorePluginGameVersion && plugin.Rule is { } rule && (!PluginGameVersionRequirement.TryParse(rule, out var req, out _)
                 || !req!.IsSatisfiedByGameVersion(gameVersion)))
                 throw new InvalidOperationException($"{plugin.Name} 需要游戏版本 {rule}，当前 {gameVersion ?? "未知"}");
             if (plugin.Files.Length == 0) throw new InvalidDataException($"{plugin.Name} 没有指定 DLL");

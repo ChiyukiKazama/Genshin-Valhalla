@@ -83,7 +83,6 @@ public sealed partial class MainWindow
     private ComboBox? sidebarChoice;
     private bool movingToSection;
     private double? sectionOffset;
-    private string? activeSection;
     private void FitSettingsPane()
     {
         if (page!=4) return;
@@ -105,7 +104,6 @@ public sealed partial class MainWindow
             if (block.TransformToVisual(Body).TransformPoint(default).Y>Scroll.VerticalOffset+42 && current!=null) break;
             current=item;
         }
-        if (current!=null) activeSection=current.Tag as string;
         if (current!=null && !ReferenceEquals(current,SettingsNavigationView.SelectedItem))
             SettingsNavigationView.SelectedItem=current;
     }
@@ -113,7 +111,6 @@ public sealed partial class MainWindow
     private void RevealSection(string title, FrameworkElement? row=null)
     {
         if (page!=4 || !settingAnchors.TryGetValue(title,out var block)) return;
-        activeSection=title;
         movingToSection=true;
         try
         {
@@ -143,16 +140,14 @@ public sealed partial class MainWindow
         Toolbar.Children.Add(head);
         AppearanceOptions();
         LayoutOptions();
-        LaunchOptions();
+        Card("启动参数",LaunchOptionRows());
         FpsPage();
         Card("米游社",
             Setting("米游社账号",ButtonFor("管理账号",AccountMenu),"登录、切换角色或退出账号。","\uE8FC"),
             SwitchRow("Account_SyncAvatarPendant".GetLocalized(),"",profile.ShowAvatarPendant,SetPendant,"\uE77B"),
-            Setting("签到项目",ButtonFor("选择项目",CheckinOptions),"为当前账号选择游戏和社区。","\uF21C"),
-            SwitchRow("批量签到","仅包括在账号设置中勾选的账号。",profile.BatchCheckin,v=> { profile.BatchCheckin=v; RefreshSignDetails(); },"\uEC92"),
-            SwitchRow("启动时自动签到","已登录时按所选项目执行一次。",profile.AutoCheckin,v=>profile.AutoCheckin=v,"\uF0A8"),
             SwitchRow("启动时刷新实时便笺","进程启动时刷新一次，断网保留上次结果。",profile.AutoNote,v=>profile.AutoNote=v,"\uF56B"),
             Setting("实时便笺",Click("打开便笺窗口",OpenNote),"查看最近一次刷新结果。","\uF56B"));
+        CheckinSettings();
         const string run = @"Software\Microsoft\Windows\CurrentVersion\Run";
         using var key = Registry.CurrentUser.OpenSubKey(run);
         Card("启动与托盘",
@@ -210,21 +205,24 @@ public sealed partial class MainWindow
                 Body.Children.Insert(index++,slots);
             }
         }
-        var initial=activeSection ?? sections[4] switch {1=>"首页布局",2=>"米游社",4=>"启动参数",5=>"快捷调帧",
-            6=>"背景",7=>"导航侧栏",8=>"启动与托盘",9=>"系统资源",10=>"本地存储",11=>"本机 MCP",_=>"外观与语言"};
-        DispatcherQueue.TryEnqueue(()=> { if (head.IsLoaded) RevealSection(initial); });
     }
+
+    private static string SettingsSection(int tab) => tab switch
+    {
+        1=>"首页布局",2=>"米游社",4=>"启动参数",5=>"快捷调帧",6=>"背景",7=>"导航侧栏",
+        8=>"启动与托盘",9=>"系统资源",10=>"本地存储",11=>"本机 MCP",12=>"签到配置",_=>"外观与语言"
+    };
 
     private static readonly Dictionary<string,(int Page,int Tab)> SettingLinks=new()
     {
         ["云母 · 亚克力"]=(4,0),["视频 · 轮播"]=(4,6),["宽模式 · 窄模式"]=(4,7),
-        ["开机自启动"]=(4,8),["多账号"]=(4,2),
+        ["开机自启动"]=(4,8),["多账号"]=(4,2),["启动配置"]=(4,4),
         ["合并更新 · 提前合并 · 强制合并"]=(1,0),
         ["游戏路径 · 版本管理 · 预下载 · 修复 · 更新"]=(1,0),
         ["桌面快捷方式"]=(7,0),
         ["游戏账号 · 切换账号"]=(1,2),["识屏扫码 · 同步米游社头像"]=(6,0),
         ["切换服务器 · 转服 · 渠道"]=(1,0),["安装 · 清理分块缓存"]=(1,3),
-        ["主插件 · 快捷键 · UID · 每日委托 · 锻造 · 树脂奖励"]=(5,0),
+        ["主插件 · 快捷键 · UID · 每日委托 · 锻造 · 树脂 · 奖励领取"]=(5,0),
         ["插件管理 · 添加插件"]=(2,0),
         ["配置预设 · 游戏画质 · 快速预设"]=(5,0),["FPS · 热键"]=(4,5),
         ["祈愿记录 · UIGF · 抽卡"]=(3,1),
@@ -295,9 +293,9 @@ public sealed partial class MainWindow
             return (UIElement)Setting(field.Label,toggle,field==NoteFields[0] ? "首页最多显示三项，便笺窗口显示全部。" : "");
         }).ToArray());
         LimitSelection();
-        string[] shortcuts=["游戏设置","本地插件","更换背景","首页布局"];
+        string[] shortcuts=["游戏设置","更换背景","首页布局"];
         Card("首页快捷操作",shortcuts.Select(name=>(UIElement)SwitchRow(
-            name=="本地插件" ? "选择启动方式" : name,"",!profile.HiddenShortcuts.Contains(name),on=>
+            name,"",!profile.HiddenShortcuts.Contains(name),on=>
             {
                 profile.HiddenShortcuts.Remove(name);
                 if (!on) profile.HiddenShortcuts.Add(name);

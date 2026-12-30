@@ -28,24 +28,31 @@ public sealed partial class MainWindow
         if (data==null) return;
         if (data.Any(s=>s?.Roles==null || s.Index<0 || s.Index>=Math.Max(1,s.Roles.Length)))
             throw new InvalidDataException("无法读取米游社角色");
-        accounts.AddRange(data);
+        // Older profiles used login order. Keep that initial order independent of future switches.
+        accounts.AddRange(data.Select((s,i)=>s.CheckinOrder<0 ? s with { CheckinOrder=i } : s));
         session=accounts.FirstOrDefault();
         SelectPortrait(false);
     }
 
     // The selected session is first. All accounts remain protected by the current Windows user.
-    private void SetSession(Session? next, bool signedIn=false)
+    private void SetSession(Session? next, bool signedIn=false,bool activate=true)
     {
-        calendarWindow?.Close();
+        if (activate) calendarWindow?.Close();
         var previous=session;
         var updated=accounts.ToList();
         if (next!=null)
         {
             var prior=updated.Find(s=>s.Identity==next.Identity);
+            next=next with { CheckinOrder=prior?.CheckinOrder ?? (updated.Count==0 ? 0 : updated.Max(s=>s.CheckinOrder)+1) };
             if (prior!=null && prior.DeviceId!=next.DeviceId)
-                next=next with { Games=prior.Games,SignCommunity=prior.SignCommunity,IncludeInBatch=prior.IncludeInBatch };
+            {
+                int index=Array.FindIndex(next.Roles,r=>r.Uid==prior.Current?.Uid && r.Region==prior.Current.Region);
+                next=next with { Index=Math.Max(0,index),Games=prior.Games,SignGames=prior.SignGames,SignCommunity=prior.SignCommunity,
+                    IncludeInBatch=prior.IncludeInBatch };
+            }
+            int position=activate || prior==null ? 0 : updated.IndexOf(prior);
             updated.RemoveAll(s=>s.Identity==next.Identity);
-            updated.Insert(0,next);
+            updated.Insert(position,next);
         }
         else if (session!=null) updated.Remove(session);
         if (updated.Count==0) File.Delete(Storage.PathFor("community.dat"));
@@ -62,76 +69,102 @@ public sealed partial class MainWindow
             SelectPortrait(signedIn || page==6);
         }
         else if (session!=null) screenQrWindow?.UpdateAccountLabel(session);
-        SetSignStatus("", "", "");
-        RefreshSignDetails();
-        LoadCachedNote();
+        if (activate || next==session || profile.BatchCheckin) ResetCheckin();
+        if (activate) LoadCachedNote();
         Save();
         UpdateAccountFooter();
-        if (page is 0 or 6) Render();
+        if (activate) checkinEditorId=null;
+        if (page is 0 or 4 or 6) Render();
         if (next==null && previous!=null) CommunityAvatar.Remove(previous);
     }
 
     private async Task AccountMenu()
     {
         if (session==null) { await AddAccount(); return; }
-        var account=new ComboBox { Header="米游社账号",ItemsSource=accounts.Select(s=>s.Display).ToArray(),
-            SelectedIndex=0, HorizontalAlignment=HorizontalAlignment.Stretch };
-        var roles=new ComboBox { Header="原神角色", HorizontalAlignment=HorizontalAlignment.Stretch };
-        void Refresh()
+        var list=Stack(8);
+        var dialog=new ContentDialog { Title="米游社账号",CloseButtonText="关闭" };
+        Func<Task>? next=null;
+        void Choose(Func<Task> action)
         {
-            var selected=accounts[account.SelectedIndex];
-            roles.IsEnabled=selected.Current!=null;
-            roles.ItemsSource=roles.IsEnabled ? selected.Roles.Select(r=>r.ToString()).ToArray() : new[]{"未绑定国服原神角色"};
-            roles.SelectedIndex=selected.Index;
+            next=action;
+            dialog.Hide();
         }
-        Refresh();
-        account.SelectionChanged+=(_,_)=>{if (account.SelectedIndex>=0) Refresh();};
-        var action=new ComboBox { Header="操作",ItemsSource=new[]{"切换账号或角色","设置签到项目","添加或重新登录","退出所选账号"},
-            SelectedIndex=0,HorizontalAlignment=HorizontalAlignment.Stretch };
-        if (!await Dialog("米游社",Stack(10,account,roles,action),"继续")) return;
-        if (action.SelectedIndex==2) { await AddAccount(); return; }
-        var target=accounts[account.SelectedIndex];
-        if (action.SelectedIndex==3)
+        foreach (var user in accounts)
         {
-            if (!await Confirm($"退出 {target.Display} 并删除本机登录信息、头像和便笺缓存？")) return;
-            if (target!=session)
+            var current=user==session;
+            var name=Text(user.Display);
+            name.MaxLines=2;
+            var select=new Button { HorizontalAlignment=HorizontalAlignment.Stretch,HorizontalContentAlignment=HorizontalAlignment.Left,
+                Content=Line(10,Icon(current ? "\uE73E" : "\uE77B"),name) };
+            Describe(select,(current ? "当前账号 · " : "切换到 · ")+user.Display);
+            void Switch(int index) => Choose(()=>Guard(()=>
             {
-                var remaining=accounts.Where(s=>s!=target).ToList();
-                Storage.Write("community.dat",remaining,true);
-                accounts.Remove(target);
-                foreach (var key in profile.Notes.Keys.Where(k=>k.StartsWith(target.DeviceId+"/")).ToArray())
-                    profile.Notes.Remove(key);
-                Save();
-                CommunityAvatar.Remove(target);
-            }
-            else SetSession(null);
-            return;
+                if (accounts.FirstOrDefault(s=>s.DeviceId==user.DeviceId) is { } latest &&
+                    (session!=latest || latest.Index!=index)) SetSession(latest with { Index=index });
+            }));
+            select.Click+=(_,_)=>Switch(user.Index);
+            Task Command(Func<Task> action) { Choose(action); return Task.CompletedTask; }
+            var more=new Button {Content=Icon("\uE712"),Style=(Style)Application.Current.Resources["SubtleButtonStyle"],
+                Flyout=Menu(("签到项目",()=>Command(()=>EditCheckinOptions(user))),
+                    ("重新登录",()=>Command(()=>LoginAccount(user))),
+                    ("退出账号",()=>Command(()=>RemoveAccount(user))))};
+            Describe(more,"更多操作 · "+user.Display);
+            list.Children.Add(Pair(select,more));
+            if (user.Roles.Length<=1) continue;
+            var roles=new ComboBox { ItemsSource=user.Roles.Select(r=>r.ToString()).ToArray(),SelectedIndex=user.Index,
+                HorizontalAlignment=HorizontalAlignment.Stretch,Margin=new Thickness(0,0,46,6) };
+            Describe(roles,"切换原神角色 · "+user.Display);
+            roles.SelectionChanged+=(_,_)=> { if (roles.SelectedIndex>=0 && roles.SelectedIndex!=user.Index) Switch(roles.SelectedIndex); };
+            list.Children.Add(roles);
         }
-        if (roles.SelectedIndex<0) return;
-        SetSession(target with {Index=roles.SelectedIndex});
-        if (action.SelectedIndex==1) await CheckinOptions();
+        var add=new Button {Content="＋ 添加账号",HorizontalAlignment=HorizontalAlignment.Stretch};
+        add.Click+=(_,_)=>Choose(AddAccount);
+        dialog.Content=Stack(12,new ScrollViewer {MaxHeight=Math.Clamp(Root.ActualHeight-300,120,380),Content=list},add);
+        await ShowDialog(dialog);
+        if (next!=null && !IsExiting) await next();
     }
 
-    private async Task AddAccount()
+    private async Task RemoveAccount(Session user)
+    {
+        if (!await Confirm($"退出 {user.Display} 并删除本机登录信息、头像和便笺缓存？")) return;
+        var target=accounts.Find(s=>s.DeviceId==user.DeviceId);
+        if (target==null) return;
+        if (target==session) { SetSession(null); return; }
+        Storage.Write("community.dat",accounts.Where(s=>s!=target).ToList(),true);
+        accounts.Remove(target);
+        foreach (var key in profile.Notes.Keys.Where(k=>k.StartsWith(target.DeviceId+"/")).ToArray())
+            profile.Notes.Remove(key);
+        Save();
+        CommunityAvatar.Remove(target);
+        if (profile.BatchCheckin) ResetCheckin();
+        if (page is 4 or 6) Render();
+    }
+
+    private Task AddAccount() => LoginAccount(null);
+
+    private async Task LoginAccount(Session? expected)
     {
         var method=Choice("登录方式",["米游社扫码登录","网页登录"],0,_=>{});
-        if (!await Dialog("添加米游社账号",method,"继续")) return;
-        if (method.SelectedIndex==0) await QrLoginAsync(); else await LoginAsync();
+        if (!await Dialog(expected==null ? "添加米游社账号" : $"重新登录 · {expected.Display}",method,"继续")) return;
+        if (method.SelectedIndex==0) await QrLoginAsync(expected); else await LoginAsync(expected);
     }
 
-    private async Task CheckinOptions()
+    private void AcceptLogin(Session result,Session? expected)
     {
-        if (session is not { } current) { await AddAccount(); return; }
-        var batch=new CheckBox {Content="加入批量签到",IsChecked=current.IncludeInBatch};
-        var bbs=new CheckBox {Content="米游社社区",IsChecked=current.SignCommunity};
-        var list=Stack(4,Text(current.Display),batch,bbs);
-        var choices=CommunityClient.Games.Select(game=>new CheckBox {Content=game.Name,Tag=game.Biz,
-            IsEnabled=game.Biz!="hk4e_cn" || current.Current!=null,
-            IsChecked=current.Games.Contains(game.Biz) && (game.Biz!="hk4e_cn" || current.Current!=null)}).ToList();
-        foreach (var item in choices) list.Children.Add(item);
-        if (await Dialog("签到项目",new ScrollViewer { Content=list,MaxHeight=370 },"保存") && StillCurrent(current))
-            SetSession(session! with {IncludeInBatch=batch.IsChecked==true, SignCommunity=bbs.IsChecked==true,
-                Games=choices.Where(c=>c.IsChecked==true).Select(c=>(string)c.Tag).ToArray()});
+        if (IsExiting) return;
+        if (expected!=null && (result.Identity!=expected.Identity || !accounts.Any(s=>s.DeviceId==expected.DeviceId)))
+            throw new InvalidOperationException("登录账号与所选账号不一致，已保留原账号。");
+        SetSession(result,signedIn:true,activate:expected==null || expected.DeviceId==session?.DeviceId);
+        ShowNotice("登录成功 · "+result.Display,InfoBarSeverity.Success);
+    }
+
+    private Task CheckinOptions() => EditCheckinOptions(session);
+
+    private Task EditCheckinOptions(Session? current)
+    {
+        checkinEditorId=current?.Identity;
+        Navigate(4,12);
+        return Task.CompletedTask;
     }
 
     private async Task<T> WithRenewal<T>(Session current,Func<Session,Task<T>> action)
@@ -167,62 +200,109 @@ public sealed partial class MainWindow
         finally { renewal.Release(); }
     }
 
+    private IEnumerable<Session> CheckinAccounts => accounts.OrderBy(s=>s.CheckinOrder);
     private Session[] SignAccounts(Session current) =>
-        profile.BatchCheckin ? accounts.Where(s=>s.IncludeInBatch).ToArray() : [current];
+        profile.BatchCheckin ? CheckinAccounts.Where(s=>s.IncludeInBatch).ToArray() : [current];
 
-    private async Task SignAsync()
+    private readonly record struct SignRow(string Device,Role? Role,string? GameBiz);
+
+    private sealed record SignState(string Status,string Detail,bool Done=false,bool Failed=false);
+    private readonly Dictionary<SignRow,SignState> signResults=[];
+    private readonly Dictionary<SignRow,TextBlock> signLabels=[];
+    private int signQuery;
+    private bool querying,signSubmitted;
+    private string signProgress="";
+    private static DateTime SignDay => DateTime.UtcNow.AddHours(8).Date;
+    private DateTime signDate=SignDay;
+    private bool SignedToday => signDate==SignDay && signResults.Count>0 && signResults.Values.All(v=>v.Done);
+    private bool CanRetry => signSubmitted && signDate==SignDay && signResults.Values.Any(v=>v.Failed) &&
+        signResults.Values.All(v=>v.Failed || v.Done);
+
+    private void ResetCheckin()
     {
-        if (signing || renewing || session is not { } current) return;
-        signing=true;
-        RefreshSignDetails();
+        signQuery++;
+        signResults.Clear();
+        signDate=SignDay;
+        signProgress="";
+        SetSignStatus("","","");
+        RenderSignDetails();
+    }
+
+    private Task SignAsync() => RunCheckin(true);
+    private Task QuerySignAsync() => RunCheckin(false);
+
+    private async Task RunCheckin(bool submit)
+    {
+        if (signing || renewing || querying || session is not { } current || IsExiting) return;
+        if (signDate!=SignDay) ResetCheckin();
+        if (submit && SignedToday) { OpenSignDetails(); return; }
+        bool retry=submit && CanRetry;
+        signSubmitted=submit;
+        var selected=SignAccounts(current);
+        var query=++signQuery;
+        bool Active() => !IsExiting && query==signQuery && signDate==SignDay && StillCurrent(current);
+        bool Valid(Session s) => Active() && accounts.Contains(s);
+        var work=selected.SelectMany(user=>Community.CheckinItems(user,submit,Valid)
+            .Select(item=>(User:user,Item:item,Key:new SignRow(user.DeviceId,user.Current,item.Game?.Biz)))).ToArray();
+        if (!retry) signResults.Clear();
+        var pending=work.Where(w=>!retry || !signResults.TryGetValue(w.Key,out var prior) || !prior.Done).ToArray();
+        foreach (var row in pending) signResults[row.Key]=new("等待中","等待中");
+        signing=submit;
+        querying=!submit;
         try
         {
-            var selected=SignAccounts(current);
-            if (selected.Length==0) { SetSignStatus("未选账号","请设置批量签到","请先为账号勾选加入批量签到"); return; }
-            SetSignStatus("签到中","正在查询状态","正在检查今日签到状态…");
-            int completed=0,failed=0;
-            string failure="";
-            var details=new List<string>();
-            foreach (var user in selected)
+            RenderSignDetails();
+            if (work.Length==0)
             {
-                var entries=new List<string>();
-                async Task Run(string label,Func<Session,Task<string>> task)
-                {
-                    if (!accounts.Any(a=>a.DeviceId==user.DeviceId && a.Current==user.Current)) return;
-                    try
-                    {
-                        var message=await WithRenewal(user,task);
-                        if (message is "未绑定角色" or "未绑定国服原神角色") throw new InvalidOperationException(message);
-                        entries.Add(label+" · "+message);
-                        completed++;
-                    }
-                    catch (Exception e)
-                    {
-                        failure=label;
-                        failed++;
-                        entries.Add($"{label} · {e.Message}");
-                    }
-                }
-                foreach (var game in CommunityClient.Games.Where(g=>user.Games.Contains(g.Biz)))
-                {
-                    if (!StillCurrent(current)) return;
-                    await Run(game.Name,s=>Community.CheckGame(s,game.Biz));
-                }
-                if (!StillCurrent(current)) return;
-                if (user.SignCommunity) await Run("社区",s=>Community.CommunitySign(s,()=>StillCurrent(current) && accounts.Contains(s)));
-                if (!StillCurrent(current)) return;
-                details.Add(user.Display+"\n"+(entries.Count==0 ? "未选择签到项目" : string.Join("\n",entries)));
+                if (selected.Length==0) SetSignStatus("未选账号","请设置批量签到","请先为账号勾选加入批量签到");
+                else SetSignStatus("未选项目","请设置签到项目","未选择签到项目");
+                return;
             }
-            var title=failed>0 ? (completed>0 ? "部分失败" : "签到失败") : completed>0 ? "签到完成" : "未选项目";
-            var summary=failed switch
+            void Report(SignRow key,SignState state)
             {
-                0 => completed>0 ? $"{completed} 项完成" : "请设置签到项目",
-                1 => $"{failure}未完成",
-                _ => $"{completed} 完成，{failed} 失败"
-            };
-            SetSignStatus(title,summary,string.Join("\n\n",details),completed>0 && failed==0,failed>0);
+                signResults[key]=state;
+                if (signLabels.TryGetValue(key,out var label)) label.Text=state.Status;
+            }
+            for (int i=0;i<pending.Length && Active();i++)
+            {
+                var (user,item,key)=pending[i];
+                signProgress=$"{(submit ? "正在签到" : "正在查询")} {i+1}/{pending.Length}";
+                Report(key,new(submit ? "签到中…" : "查询中…",signProgress));
+                SetSignStatus("处理中",signProgress,$"{signProgress} · {user.Display} · {item.Name}");
+                SignState status;
+                try
+                {
+                    // Each submit operation checks today's state before posting, including explicit retries.
+                    var result=await WithRenewal(user,item.Run);
+                    status=new(result.Status,result.Message,result.Completed,submit && result.MissingRole);
+                }
+                catch (Exception ex) { status=new(ex.Message,ex.Message,Failed:true); }
+                if (!Active()) return;
+                Report(key,status);
+            }
+            if (!Active()) return;
+            int completed=signResults.Values.Count(v=>v.Done);
+            int failed=signResults.Values.Count(v=>v.Failed);
+            var details=selected.Select(user=>
+            {
+                var lines=work.Where(w=>w.User==user).Select(w=>w.Item.Name+" · "+signResults[w.Key].Detail);
+                return user.Display+"\n"+string.Join("\n",lines.DefaultIfEmpty("未选择签到项目"));
+            });
+            var title=SignedToday ? "签到完成" : failed==0 ? "签到状态" : !submit ? "查询失败" :
+                completed>0 ? "部分失败" : "签到失败";
+            string summary=failed>0 ? $"{completed} 完成，{failed} 失败" : $"{completed}/{work.Length} 项完成";
+            SetSignStatus(title,summary,string.Join("\n\n",details),SignedToday,failed>0);
         }
-        finally { signing=false; UpdateAccountCards(); RefreshSignDetails(); }
+        finally
+        {
+            signing=querying=false;
+            signProgress="";
+            if (!IsExiting)
+            {
+                if (signDate!=SignDay) ResetCheckin();
+                UpdateAccountCards();
+            }
+        }
     }
 
     private Window AccountWindow(string caption,UIElement view,string refreshLabel,Func<Task> refreshAction)
@@ -274,62 +354,41 @@ public sealed partial class MainWindow
 
     private Window? signWindow;
     private StackPanel? signRows;
-    private int signQuery;
-
     private void OpenSignDetails()
     {
         if (signWindow==null)
         {
             signRows=Stack(16);
-            signWindow=AccountWindow("签到详情",signRows,"刷新状态",LoadSignDetailsAsync);
-            signWindow.Closed+=(_,_)=> { signRows=null; signWindow=null; signQuery++; };
-            RefreshSignDetails();
+            signWindow=AccountWindow("签到详情",signRows,"刷新签到状态",QuerySignAsync);
+            signWindow.Closed+=(_,_)=> { signRows=null; signWindow=null; signLabels.Clear(); };
+            RenderSignDetails();
+            if (signResults.Count==0 || signDate!=SignDay) _=GuardAsync(QuerySignAsync);
         }
         signWindow.Activate();
     }
 
-    private void RefreshSignDetails()
-    {
-        if (signWindow!=null) _=GuardAsync(LoadSignDetailsAsync);
-    }
-
-    private async Task LoadSignDetailsAsync()
+    private void RenderSignDetails()
     {
         if (signRows is not { } rows) return;
-        int query=++signQuery;
+        signLabels.Clear();
         rows.Children.Clear();
         if (session==null) { rows.Children.Add(Muted(LocalText.Label("请先登录"))); return; }
-        if (signing) { rows.Children.Add(Muted(LocalText.Label("签到中…"))); return; }
-
-        var pending=new List<(Session User,TextBlock Status,Func<Session,Task<string>> Read)>();
         foreach (var user in SignAccounts(session))
         {
             var group=Stack(12,Strong(user.Display,15));
             rows.Children.Add(group);
-            void Add(string name,Func<Session,Task<string>> read)
+            foreach (var item in Community.CheckinItems(user,false,_=>false))
             {
-                var status=Text("…",13);
+                var key=new SignRow(user.DeviceId,user.Current,item.Game?.Biz);
+                var status=Text(signResults.GetValueOrDefault(key)?.Status ?? "未查询",13);
                 status.IsTextSelectionEnabled=true;
                 status.HorizontalAlignment=HorizontalAlignment.Right;
-                group.Children.Add(Pair(Text(LocalText.Label(name)),status,true));
-                pending.Add((user,status,read));
+                signLabels[key]=status;
+                group.Children.Add(Pair(Text(LocalText.Label(item.Game?.Name ?? "米游社社区")),status,true));
             }
-            foreach (var game in CommunityClient.Games.Where(g=>user.Games.Contains(g.Biz)))
-                Add(game.Name,s=>Community.GameSignStatusAsync(s,game.Biz));
-            if (user.SignCommunity)
-                Add("米游社社区",async s=>await Community.CommunityStatusAsync(s) ? "今日已签到" : "今日未签到");
             if (group.Children.Count==1) group.Children.Add(Muted("未选择签到项目"));
         }
         if (rows.Children.Count==0) rows.Children.Add(Muted("请先为账号勾选加入批量签到"));
-
-        // A closed window, account change or newer refresh invalidates pending replies.
-        foreach (var (user,status,read) in pending)
-        {
-            string message;
-            try { message=await WithRenewal(user,read); }
-            catch (Exception ex) { message=ex.Message; }
-            if (query!=signQuery || IsExiting) return;
-            status.Text=LocalText.Label(message);
-        }
     }
+
 }

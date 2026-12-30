@@ -6,6 +6,7 @@ using System.Text.Json;
 namespace GenshinValhalla.Services.Miyoushe;
 
 internal sealed record PassportSession(string Account, string Mid, string Token);
+internal enum QrLoginStage { Waiting, Scanned, Confirmed }
 internal sealed record LoginQr(string Url, string Ticket, string DeviceId);
 
 internal sealed partial class CommunityClient
@@ -47,11 +48,11 @@ internal sealed partial class CommunityClient
         headers.Add("x-rpc-app_id","bll8iq97cem8");
         if (exchange) headers.Add("x-rpc-lifecycle_id",lifecycle);
         headers.Add("DS",AppDs(exchange ? "JwYDpKvLj6MrMqqYU6jTKF17KNO2PXoS" : "dDIQHbKOdaPaLuvQKVzUzqdeCaxjtaPV",body,exchange));
-        return await ReadAsync(req,token);
+        var reply=await SendAsync(req,"米游社登录",token);
+        if (endpoint=="ma-cn-passport/app/queryQRLoginStatus" && reply.Code is -3501 or -106)
+            throw new InvalidOperationException("二维码已失效，请刷新二维码。");
+        return reply.RequireData();
     }
-
-    private async Task<JsonElement> ReadAsync(HttpRequestMessage request, CancellationToken token) =>
-        (await SendAsync(request,"米游社登录",token)).RequireData();
 
     public async Task<LoginQr> CreateQrAsync(CancellationToken token)
     {
@@ -63,10 +64,17 @@ internal sealed partial class CommunityClient
         return new(url,ticket,device);
     }
 
-    public async Task<Session?> FinishQrAsync(LoginQr qr, CancellationToken token)
+    public async Task<Session?> FinishQrAsync(LoginQr qr, CancellationToken token, Action<QrLoginStage>? progress=null)
     {
         var data = await PassportAsync("ma-cn-passport/app/queryQRLoginStatus",qr.DeviceId,new { ticket=qr.Ticket },token);
-        if (!string.Equals(data.GetProperty("status").GetString(),"confirmed",StringComparison.OrdinalIgnoreCase)) return null;
+        switch (data.Text("status").ToLowerInvariant())
+        {
+            case "expired": case "invalid": throw new InvalidOperationException("二维码已失效，请刷新二维码。");
+            case "cancelled": case "canceled": throw new InvalidOperationException("已在手机上取消登录。");
+            case "confirmed": progress?.Invoke(QrLoginStage.Confirmed); break;
+            case "scanned": progress?.Invoke(QrLoginStage.Scanned); return null;
+            default: progress?.Invoke(QrLoginStage.Waiting); return null;
+        }
         var info = data.GetProperty("user_info");
         var item = data.GetProperty("tokens").EnumerateArray().FirstOrDefault(t =>
             (t.TryGetProperty("name",out var name) && name.GetString() is "stoken" or "stoken_v2") ||
@@ -76,7 +84,7 @@ internal sealed partial class CommunityClient
         if (string.IsNullOrWhiteSpace(passport.Account) || string.IsNullOrWhiteSpace(passport.Mid) || string.IsNullOrWhiteSpace(passport.Token))
             throw new InvalidDataException("扫码未返回完整的账号信息");
         var cookie = await WebSessionAsync(passport,qr.DeviceId,token);
-        var session = await Login(cookie);
+        var session = await Login(cookie,token);
         token.ThrowIfCancellationRequested();
         return session with { Passport=passport, DeviceId=qr.DeviceId };
     }

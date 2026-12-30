@@ -17,6 +17,8 @@ public sealed partial class MainWindow
     private void ConfigureHome()
     {
         ConfigureAccountCards();
+        LaunchParametersButton.Content=LaunchParametersIcon(22);
+        LaunchParametersButton.Click+=LaunchParametersClicked;
         GameJump.Click+=(_,_)=>Navigate(1,0);
         LayoutJump.Click+=(_,_)=>Navigate(4,1);
         WidgetWishes.Click+=(_,_)=>Navigate(3,1);
@@ -44,8 +46,13 @@ public sealed partial class MainWindow
         }
         Activated+=(_,args)=>
         {
+            if (args.WindowActivationState==WindowActivationState.Deactivated)
+            {
+                launchFlyout?.Hide();
+                return;
+            }
             // Games started outside the launcher have no tracked exit event.
-            if (args.WindowActivationState!=WindowActivationState.Deactivated && viewReady.Task.IsCompleted && page is 0 or 5)
+            if (viewReady.Task.IsCompleted && page is 0 or 5)
                 _=GuardAsync(()=>home.RefreshGameStatusAsync(profile));
         };
         home.PropertyChanged+=(_,args)=>
@@ -66,23 +73,39 @@ public sealed partial class MainWindow
                 Navigate(1,0,immediate:true);
                 if (clicked.CrossRegion)
                 {
-                    OpenMaintenanceWindow(profile.PreviewServer==2 ? GameServerScheme.OverseaOfficialDefault : GameServerScheme.ChineseOfficialOfficial);
+                    OpenMaintenanceWindow(CrossRegionTarget);
                     return;
                 }
             }
             await Maintain(action);
         });
         Scene.SizeChanged+=(_,_)=>FitHome();
+        LaunchButton.SizeChanged+=(_,e)=>
+        {
+            if (e.NewSize.Height<=0) return;
+            LaunchParametersButton.Width=LaunchParametersButton.Height=e.NewSize.Height;
+            LaunchParametersButton.CornerRadius=new CornerRadius(e.NewSize.Height/2);
+            FitHome();
+        };
     }
+
+    private GameServerScheme CrossRegionTarget => profile.PreviewServer==2
+        ? GameServerScheme.OverseaOfficialDefault : GameServerScheme.ChineseOfficialOfficial;
 
     private void UpdatePredownloadButton()
     {
         var offer=home.Offer;
-        PredownloadButton.Visibility=Show(offer?.Action!=null);
+        var visibility=Show(offer?.Action!=null);
+        if (PredownloadButton.Visibility!=visibility)
+        {
+            PredownloadButton.Visibility=visibility;
+            FitHome();
+        }
         if (offer?.Action==null || offer.Target==null) return;
         bool complete=offer.Action==Operation.Merge;
         PredownloadIcon.Glyph=complete ? "\uE73E" : "\uE896";
-        var label=LocalText.Label(complete ? "预下载完成，前往合并" : "预下载");
+        var label=complete && offer.CrossRegion ? $"预下载完成，前往转服 · {CrossRegionTarget.RegionName}"
+            : LocalText.Label(complete ? "预下载完成，前往合并" : "预下载");
         Describe(PredownloadButton,label+" · "+offer.Target.ToString(3));
     }
 
@@ -90,8 +113,11 @@ public sealed partial class MainWindow
     {
         var w=Scene.ActualWidth;
         if (w<=0) return;
-        bool compact=w<573;
-        HomeLeft.Width=Math.Clamp(w-(compact ? 42 : 324),180,360);
+        // Leave 16 px between the cards and the buttons, including when predownload appears.
+        double buttons=Math.Max(208,LaunchButton.ActualWidth)+LaunchParametersButton.Width+16
+            +(PredownloadButton.Visibility==Visibility.Visible ? 48 : 0);
+        bool compact=w<Math.Max(573,24+180+16+buttons+32);
+        HomeLeft.Width=Math.Clamp(w-(compact ? 42 : 24+16+buttons+32),180,360);
         LayoutAccountCards();
         HomeLeft.Margin=new Thickness(24,0,0,compact ? 106 : 18);
         HomeWidgets.Visibility=Show(!compact);
@@ -113,20 +139,9 @@ public sealed partial class MainWindow
     private MenuFlyout LaunchOptionsMenu()
     {
         var menu=new MenuFlyout();
-        foreach (var plain in new[] { false,true })
-        {
-            var option=new ToggleMenuFlyoutItem {Text=LocalText.Label(plain ? "普通启动" : "插件启动"),
-                IsChecked=plain==profile.PlainLaunch};
-            option.Click+=(_,_)=> { profile.PlainLaunch=plain; Save(); Render(); };
-            menu.Items.Add(option);
-        }
-        menu.Items.Add(new MenuFlyoutSeparator());
-        var plugin=new MenuFlyoutItem {Text="插件管理"};
+        var plugin=new MenuFlyoutItem {Text=LocalText.Label("插件管理")};
         plugin.Click+=(_,_)=>Navigate(2,0);
         menu.Items.Add(plugin);
-        var settings=new MenuFlyoutItem {Text="启动配置"};
-        settings.Click+=(_,_)=>Navigate(4,4);
-        menu.Items.Add(settings);
         var channel=new MenuFlyoutItem {Text="SwitchServerTitle".GetLocalized()};
         channel.Click+=async (_,_)=>await GuardAsync(SwitchServer);
         menu.Items.Add(channel);
@@ -135,9 +150,9 @@ public sealed partial class MainWindow
 
     private void HomePage()
     {
-        foreach (var (button,key) in new[]{(GameJump,"游戏设置"),(LaunchMode,"本地插件"),(BackgroundJump,"更换背景"),(LayoutJump,"首页布局")})
+        foreach (var (button,key) in new[]{(GameJump,"游戏设置"),(BackgroundJump,"更换背景"),(LayoutJump,"首页布局")})
             button.Visibility=Show(!profile.HiddenShortcuts.Contains(key));
-        QuickBar.Visibility=Show(!profile.HideQuickActions && new[]{GameJump,LaunchMode,BackgroundJump,LayoutJump}
+        QuickBar.Visibility=Show(!profile.HideQuickActions && new[]{GameJump,BackgroundJump,LayoutJump}
             .Any(x=>x.Visibility==Visibility.Visible));
         WidgetCard.Visibility=Show(!profile.HideWidgets);
         PresetCard.Visibility=Show(!profile.HidePresets);
@@ -173,13 +188,21 @@ public sealed partial class MainWindow
         PresetsScroll.Visibility=Show(PinnedPresets.Children.Count>0);
         EmptyPresets.Visibility=Show(PinnedPresets.Children.Count==0);
         LaunchButton.ContextFlyout=LaunchOptionsMenu();
-        LaunchMode.Flyout=LaunchOptionsMenu();
         UpdateLaunchButtons();
 
         try
         {
             if (Storage.Read<Maintenance.Pending>("pending.json") is { } pending)
-                HomeInfo.Children.Add(Glass(Stack(5,Strong($"上次合并未完成 · {pending.Target}"),Muted("请重试同一版本，或在正式发布后执行修复。"))));
+            {
+                var retry=pending.MatchesDirectory(profile.DirectoryPath);
+                var resume=ButtonFor(retry ? "继续处理" : "选择原目录",async ()=>
+                {
+                    if (!pending.MatchesDirectory(profile.DirectoryPath)) { Navigate(1,0); return; }
+                    await Maintain(pending.Kind,pending);
+                });
+                HomeInfo.Children.Add(Glass(Stack(8,Strong($"上次合并未完成 · {pending.Target}"),
+                    Muted(retry ? "继续时会重新核对版本和缓存，再由你确认合并。" : $"请先切换到原游戏目录 · {pending.Path}"),resume)));
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException)
         {
@@ -239,13 +262,15 @@ public sealed partial class MainWindow
 
     private void UpdateLaunchButtons()
     {
+        trayMenu?.RefreshLaunch();
         bool running=home.IsGameRunning;
         bool busy=starting || stopping;
-        bool ready=!busy && !running;
+        var blocked=LaunchBlock;
+        bool ready=!busy && !running && blocked==null;
         bool canExit=!busy && running && profile.ActiveGames.Count==1;
         bool choosePath=ready && !Directory.Exists(profile.DirectoryPath);
-        var mode=LocalText.Label(profile.PlainLaunch ? "普通启动" : "插件启动");
-        var state=stopping ? "正在结束…" : starting ? "启动中…" : running ? "游戏运行中" : choosePath ? "请选择游戏路径" : null;
+        var mode=LocalText.Label(profile.PlainLaunch ? "普通启动" : "注入启动");
+        var state=stopping ? "正在结束…" : starting ? "启动中…" : running ? "游戏运行中" : choosePath ? "请选择游戏路径" : blocked;
         void Update(Button button,TextBlock label,string idle)
         {
             button.IsEnabled=ready || canExit;
@@ -255,7 +280,7 @@ public sealed partial class MainWindow
                 ToolTipService.SetToolTip(button,null);
                 AutomationProperties.SetName(button,LocalText.Label("点击退出游戏"));
             }
-            else Describe(button,label.Text+(state==null ? " · "+mode : ""));
+            else Describe(button,label.Text+(state==null ? " · "+mode : !running && blocked!=null ? " · 完成后可启动" : ""));
         }
         Update(LaunchButton,LaunchLabel,"点击启动游戏");
         Update(ConfigLaunchButton,ConfigLaunchLabel,"启动游戏");
@@ -264,14 +289,15 @@ public sealed partial class MainWindow
         LaunchGlyph.Visibility=Show(!busy);
         ConfigLaunchGlyph.Visibility=Show(ready || canExit);
         ConfigRunning.Visibility=Show(!busy && running && !canExit);
-        LaunchGlyph.Glyph=ConfigLaunchGlyph.Glyph=canExit ? "\uE711" : running ? "\uE73E" : choosePath ? "\uE8B7" : "\uE768";
-        ToolTipService.SetToolTip(LaunchMode,"选择启动方式 · "+mode);
-        ((FontIcon)LaunchMode.Content).Glyph=profile.PlainLaunch ? "\uF480" : "\uE9E9";
+        LaunchGlyph.Glyph=ConfigLaunchGlyph.Glyph=canExit ? "\uE711" : running ? "\uE73E" :
+            blocked!=null ? "\uE823" : choosePath ? "\uE8B7" : "\uE768";
+        ToolTipService.SetToolTip(LaunchParametersButton,LocalText.Label("启动参数")+" · "+mode);
     }
 
     private async Task Launch(bool plugins)
     {
         if (starting || stopping) return;
+        if (LaunchBlock is { } reason) throw new InvalidOperationException(reason+"，请等待任务结束再启动游戏。");
         starting = true;
         try
         {
@@ -294,36 +320,78 @@ public sealed partial class MainWindow
     private string NoteKey => session?.Current is { } role ? $"{session.DeviceId}/{role.Region}/{role.Uid}" : "";
 
 
-    private async Task QrLoginAsync()
-    {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
-        var qr = await Community.CreateQrAsync(timeout.Token);
-        using var generator = new QRCodeGenerator();
-        using var matrix = generator.CreateQrCode(qr.Url,QRCodeGenerator.ECCLevel.M);
-        using var code = new PngByteQRCode(matrix);
-        using var stream = new MemoryStream(code.GetGraphic(8));
-        using var image = stream.AsRandomAccessStream();
-        var source = new BitmapImage();
-        await source.SetSourceAsync(image);
-        var panel = new StackPanel { Spacing=10 };
-        panel.Children.Add(new Image { Source=source,Width=256,Height=256 });
-        panel.Children.Add(Text("请使用米游社 App 扫码，在手机上确认后点击下方按钮。"));
-        while (!timeout.IsCancellationRequested && await Dialog("米游社扫码登录",panel,"已确认，读取角色"))
-        {
-            var result = await Community.FinishQrAsync(qr,timeout.Token);
-            if (result == null)
-            {
-                panel = new StackPanel { Spacing=10 };
-                panel.Children.Add(new Image { Source=source,Width=256,Height=256 });
-                panel.Children.Add(Text("还未收到手机确认，请确认后重试。"));
-                continue;
-            }
-            SetSession(result, signedIn:true);
-            return;
-        }
-    }
-
     private bool StillCurrent(Session original) => session?.DeviceId == original.DeviceId && session.Current == original.Current;
+
+    private async Task QrLoginAsync(Session? expected)
+    {
+        var image=new Image { Width=240,Height=240 };
+        var status=Text("正在生成二维码…");
+        var dialog=new ContentDialog { Title="米游社扫码登录",Content=Stack(12,image,status),
+            PrimaryButtonText="刷新二维码",CloseButtonText="取消",IsPrimaryButtonEnabled=false };
+        using var lifetime=new CancellationTokenSource();
+        CancellationTokenSource? attempt=null;
+        Session? result=null;
+        async Task Refresh()
+        {
+            attempt?.Cancel();
+            using var request=attempt=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+            request.CancelAfter(TimeSpan.FromMinutes(3));
+            var token=request.Token;
+            try
+            {
+                dialog.IsPrimaryButtonEnabled=false;
+                image.Source=null;
+                status.Text="正在生成二维码…";
+                var qr=await Community.CreateQrAsync(token);
+                using var generator=new QRCodeGenerator();
+                using var matrix=generator.CreateQrCode(qr.Url,QRCodeGenerator.ECCLevel.M);
+                using var code=new PngByteQRCode(matrix);
+                using var stream=new MemoryStream(code.GetGraphic(8));
+                using var bytes=stream.AsRandomAccessStream();
+                var source=new BitmapImage();
+                await source.SetSourceAsync(bytes);
+                token.ThrowIfCancellationRequested();
+                image.Source=source;
+                status.Text="等待扫码，请使用米游社 App 扫描二维码。";
+                dialog.IsPrimaryButtonEnabled=true;
+                while (true)
+                {
+                    await Task.Delay(2000,token);
+                    var user=await Community.FinishQrAsync(qr,token,stage=>
+                    {
+                        token.ThrowIfCancellationRequested();
+                        if (stage==QrLoginStage.Scanned) status.Text="已扫码，等待手机确认…";
+                        if (stage==QrLoginStage.Confirmed)
+                        {
+                            dialog.IsPrimaryButtonEnabled=false;
+                            status.Text="已确认，正在读取账号…";
+                        }
+                    });
+                    token.ThrowIfCancellationRequested();
+                    if (user==null) continue;
+                    result=user;
+                    dialog.Hide();
+                    return;
+                }
+            }
+            catch (Exception ex)
+            {
+                if (attempt!=request || lifetime.IsCancellationRequested) return;
+                image.Source=null;
+                status.Text=ex is OperationCanceledException ? "二维码已过期，请刷新二维码。" : ex.Message;
+                dialog.IsPrimaryButtonEnabled=true;
+            }
+            finally { if (attempt==request) attempt=null; }
+        }
+        void Stop(object _,WindowEventArgs args)=>lifetime.Cancel();
+        Closed+=Stop;
+        dialog.Opened+=async (_,_)=>await Refresh();
+        dialog.PrimaryButtonClick+=async (_,args)=> { args.Cancel=true; await Refresh(); };
+        dialog.Closing+=(_,_)=>lifetime.Cancel();
+        try { await ShowDialog(dialog); }
+        finally { lifetime.Cancel(); Closed-=Stop; }
+        if (result!=null) AcceptLogin(result,expected);
+    }
 
     private static readonly SemaphoreSlim webEnvironmentGate=new(1,1);
     internal static async Task<CoreWebView2Environment> LoginEnvironment()
@@ -343,7 +411,7 @@ public sealed partial class MainWindow
         }
     }
 
-    private async Task LoginAsync()
+    private async Task LoginAsync(Session? expected)
     {
         var browser = new WebView2 { Width = Math.Min(460,Root.ActualWidth-90), Height = Math.Clamp(Root.ActualHeight-250,180,485) };
         var panel = new StackPanel { Spacing = 6 };
@@ -363,7 +431,7 @@ public sealed partial class MainWindow
             var cookie = string.Join("; ",own.Where(c => c.Name is "cookie_token_v2" or "account_id_v2" or "account_mid_v2"
                 or "cookie_token" or "account_id" or "ltoken_v2" or "ltuid_v2" or "ltmid_v2" or "ltoken" or "ltuid")
                 .Select(c => c.Name + "=" + c.Value));
-            SetSession(await Community.Login(cookie), signedIn:true);
+            AcceptLogin(await Community.Login(cookie),expected);
         }
         finally
         {

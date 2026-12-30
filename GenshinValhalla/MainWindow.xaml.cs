@@ -88,6 +88,7 @@ public sealed partial class MainWindow : Window
             noteWindow?.Close();
             signWindow?.Close();
             calendarWindow?.Close();
+            launchFlyout?.Hide();
             configWatcher?.Dispose();
             fpsKeys?.Dispose();
             Tray.TrayIcon.MessageWindow.KeyboardEventReceived -= TrayKeyboard;
@@ -153,18 +154,21 @@ public sealed partial class MainWindow : Window
     private void ShowTrayMenu()
     {
         if (IsExiting) return;
-        _=GuardAsync(()=>
+        _=GuardAsync(async ()=>
         {
+            await home.RefreshGameStatusAsync(profile);
+            if (IsExiting) return;
             if (trayMenu==null)
             {
                 trayMenu=new TrayMenu(
+                    ()=>stopping ? "正在结束…" : starting ? "启动中…" : home.IsGameRunning ? "游戏运行中" : LaunchBlock ?? "启动游戏",
                     ()=>_ = GuardAsync(LaunchFromTray),
                     ShowMain,
                     ()=>_ = Guard(()=> { ShowMain(); Navigate(4,11,true); }),
                     ()=>_ = Guard(ExitLauncher));
                 trayMenu.Closed+=(_,_)=>trayMenu=null;
             }
-            return trayMenu.ShowAtIconAsync(Tray.TrayIcon.Id,(ElementTheme)profile.Theme);
+            await trayMenu.ShowAtIconAsync(Tray.TrayIcon.Id,(ElementTheme)profile.Theme);
         });
     }
 
@@ -173,7 +177,8 @@ public sealed partial class MainWindow : Window
         ShowMain();
         await viewReady.Task;
         await home.RefreshGameStatusAsync(profile);
-        if (home.IsGameRunning) Navigate(0);
+        if (LaunchBlock!=null && maintenanceWindow!=null) maintenanceWindow.Activate();
+        else if (LaunchBlock!=null || home.IsGameRunning || starting || stopping) Navigate(0);
         else if (!Directory.Exists(profile.DirectoryPath)) Navigate(1,0);
         else await Launch(!profile.PlainLaunch);
     }
@@ -230,8 +235,16 @@ public sealed partial class MainWindow : Window
         catch (Exception ex) { ShowNotice("设置保存失败 · " + ex.Message,InfoBarSeverity.Error); }
     }
 
-    private void Render()
+    private void Render() => RenderPage(Remember(),false);
+
+    private void RenderPage(ViewState state,bool jump)
     {
+        pageSearch=state.Search;
+        configFilter=state.Group;
+        wishArchive=state.Archive;
+        presetStrip=innerList=null;
+        wishRows=null;
+        sectionOffset=null;
         try
         {
             configWatcher?.Dispose();
@@ -239,6 +252,7 @@ public sealed partial class MainWindow : Window
             sidebarChoice=null;
             activeAccentPicker=null;
             accountStats=null;
+            updateSignAction=null;
             settingAnchors.Clear();
             searchRows.Clear();
             ClearHighlight();
@@ -276,7 +290,6 @@ public sealed partial class MainWindow : Window
             Body.Margin=new Thickness(0,0,gutter,page switch { 4=>40,7=>48,_=>8 });
             Scroll.IsTabStop=page==4;
             UpdateChrome();
-            Scroll.ChangeView(null,0,null,true);
             Heading.Text = LocalText.Label(PageTitles[page]);
             switch (page)
             {
@@ -290,6 +303,7 @@ public sealed partial class MainWindow : Window
                 case 7: OtherPage(); break;
                 case 8: HelpPage(); break;
             }
+            RestorePosition(state,jump);
         }
         catch (Exception ex) { ShowNotice(ex.Message,InfoBarSeverity.Error); }
     }
@@ -338,6 +352,11 @@ public sealed partial class MainWindow : Window
             }
             Body.Children.Add(card);
         }
+        AppendRows(stack,items,section);
+    }
+
+    private void AppendRows(StackPanel stack,UIElement[] items,bool section)
+    {
         foreach (var item in items)
         {
             if (section && stack.Children.Count>0)
@@ -379,14 +398,18 @@ public sealed partial class MainWindow : Window
         return box;
     }
 
-    private async Task<bool> Dialog(string title, object content, string accept = "确认")
+    private Task<bool> Dialog(string title,object content,string accept="确认") =>
+        ShowDialog(new ContentDialog {Title=LocalText.Label(title),Content=content,
+            PrimaryButtonText=LocalText.Label(accept),CloseButtonText=LocalText.Label("取消")});
+
+    private async Task<bool> ShowDialog(ContentDialog dialog)
     {
         await dialogs.WaitAsync();
         try
         {
             ShowMain();
-            var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, Title = LocalText.Label(title), Content = content,
-                PrimaryButtonText = LocalText.Label(accept), CloseButtonText = LocalText.Label("取消"), RequestedTheme = Root.RequestedTheme };
+            dialog.XamlRoot=Root.XamlRoot;
+            dialog.RequestedTheme=Root.RequestedTheme;
             try { return await dialog.ShowAsync() == ContentDialogResult.Primary; }
             finally { dialog.Content=null; }
         }
