@@ -152,6 +152,7 @@
         <ClInclude Include="AntiCensor\AntiCensor.h"/>
         <ClInclude Include="DomainMap\DomainMap.h"/>
         <ClInclude Include="Core\Hooks.h"/>
+        <ClInclude Include="Core\HookSetupGuard.h"/>
         <ClInclude Include="Core\PageShortcuts.h"/>
         <ClInclude Include="Core\Compatibility.h"/>
         <ClInclude Include="ResinChoices\ResinChoices.h"/>

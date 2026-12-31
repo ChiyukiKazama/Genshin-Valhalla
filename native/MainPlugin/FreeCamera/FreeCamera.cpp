@@ -62,13 +62,25 @@ namespace FreeCamera
                 (GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
         }
 
+        bool IsGameForeground()
+        {
+            const HWND foreground = GetForegroundWindow();
+            if (!foreground) return false;
+            DWORD processId = 0;
+            GetWindowThreadProcessId(foreground, &processId);
+            return processId == GetCurrentProcessId();
+        }
+
         bool IsFlightKey(DWORD key)
         {
+            if (!g_Active.load(std::memory_order_relaxed) ||
+                g_Locked.load(std::memory_order_relaxed) ||
+                !IsMovementKey(key) ||
+                !IsGameForeground())
+                return false;
+
             auto& config = Config::Get();
-            return g_Active.load(std::memory_order_relaxed) &&
-                !g_Locked.load(std::memory_order_relaxed) &&
-                IsMovementKey(key) &&
-                key != static_cast<DWORD>(config.free_cam_key) &&
+            return key != static_cast<DWORD>(config.free_cam_key) &&
                 key != static_cast<DWORD>(config.free_cam_lock_key) &&
                 !IsShortcutChordHeld();
         }
@@ -78,6 +90,11 @@ namespace FreeCamera
         {
             if (key >= table.size()) return false;
             auto& state = table[key];
+            if (state == KeyState::Suppressed && !IsGameForeground())
+            {
+                state = pressed ? KeyState::Forwarded : KeyState::Up;
+                return false;
+            }
             if (pressed && (freshPress || state == KeyState::Up))
                 state = IsFlightKey(key) ? KeyState::Suppressed : KeyState::Forwarded;
             const bool suppress = state == KeyState::Suppressed;
@@ -128,18 +145,19 @@ namespace FreeCamera
                 (GetAsyncKeyState(key) & 0x8000) != 0;
         }
 
-        bool IsGameForeground()
-        {
-            const HWND foreground = GetForegroundWindow();
-            if (!foreground) return false;
-            DWORD processId = 0;
-            GetWindowThreadProcessId(foreground, &processId);
-            return processId == GetCurrentProcessId();
-        }
-
         LRESULT CALLBACK WndProcHook(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
         {
             SyncWindowKeyTables();
+
+            if (msg == WM_KILLFOCUS ||
+                (msg == WM_ACTIVATE && LOWORD(wParam) == WA_INACTIVE) ||
+                (msg == WM_ACTIVATEAPP && !wParam))
+            {
+                ReleaseSuppressedKeys(g_MessageKeys);
+                ReleaseSuppressedKeys(g_RawKeys);
+                InterlockedExchange(&g_MouseDX, 0);
+                InterlockedExchange(&g_MouseDY, 0);
+            }
 
             // Track keys even while inactive so a release always matches its keydown.
             if (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN)
@@ -158,7 +176,8 @@ namespace FreeCamera
             if (msg == WM_INPUT)
             {
                 const bool capturing = g_Active.load(std::memory_order_relaxed) &&
-                    !g_Locked.load(std::memory_order_relaxed);
+                    !g_Locked.load(std::memory_order_relaxed) &&
+                    IsGameForeground();
                 UINT size = 0;
                 GetRawInputData(reinterpret_cast<HRAWINPUT>(lParam),
                                 RID_INPUT, nullptr, &size, sizeof(RAWINPUTHEADER));
@@ -302,9 +321,14 @@ namespace FreeCamera
                     DispatchMessageW(&msg);
                     continue;
                 }
-                // Releases made on another desktop (lock screen, UAC) never reach the hook.
+                // Drop stale suppressions and mouse deltas on focus transitions.
                 const bool foreground = IsGameForeground();
-                if (foreground && !previousForeground) ResetSuppressedKeys();
+                if (foreground != previousForeground)
+                {
+                    ResetSuppressedKeys();
+                    InterlockedExchange(&g_MouseDX, 0);
+                    InterlockedExchange(&g_MouseDY, 0);
+                }
                 previousForeground = foreground;
 
                 auto& config = Config::Get();
@@ -314,6 +338,16 @@ namespace FreeCamera
                     if (g_Active.load(std::memory_order_relaxed)) ToggleActive();
                     previousToggle = false;
                     previousLock = false;
+                    QueryPerformanceCounter(&previousTime);
+                    continue;
+                }
+
+                if (!foreground)
+                {
+                    InterlockedExchange(&g_MouseDX, 0);
+                    InterlockedExchange(&g_MouseDY, 0);
+                    previousToggle = (GetAsyncKeyState(config.free_cam_key) & 0x8000) != 0;
+                    previousLock = (GetAsyncKeyState(config.free_cam_lock_key) & 0x8000) != 0;
                     QueryPerformanceCounter(&previousTime);
                     continue;
                 }

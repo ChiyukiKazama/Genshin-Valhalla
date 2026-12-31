@@ -16,6 +16,7 @@ Licensed under the AGPL-3.0 License.
 #include "TransparentJitter.h"
 #include "../Config/Config.h"
 #include "../Core/Compatibility.h"
+#include "../Core/HookSetupGuard.h"
 #include "../MinHook/MinHook.h"
 #include "../Visual/Visual.h"
 
@@ -375,6 +376,14 @@ namespace TransparentJitter
         if (enabled && g_MinHookReady.load(std::memory_order_acquire) &&
             !g_InstallAttempted.load(std::memory_order_acquire))
         {
+            // Keep lock order consistent with Hooks::Init (HookSetupGuard -> g_InitMutex).
+            const HookSetupGuard guard;
+            if (!guard)
+            {
+                std::cout << "[ERR] TransparentJitter shared hook setup lock unavailable (wait="
+                    << guard.WaitResult() << ", err=" << guard.LastError() << "); deferring install.\n";
+                return;
+            }
             std::lock_guard<std::mutex> lock(g_InitMutex);
             TryInstallLocked(true);
         }
