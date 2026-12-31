@@ -155,6 +155,7 @@
     <ClCompile Include="VolumetricCloud\VolumetricCloud.cpp"><Filter>源文件</Filter></ClCompile>
     <ClCompile Include="TransparentJitter\TransparentJitter.cpp"><Filter>源文件</Filter></ClCompile>
     <ClInclude Include="AntiCensor\AntiCensor.h"><Filter>头文件</Filter></ClInclude>
+    <ClInclude Include="Core\HookSetupGuard.h"><Filter>头文件</Filter></ClInclude>
     <ClCompile Include="AntiCensor\AntiCensor.cpp"><Filter>源文件</Filter></ClCompile>
     <MASM Include="AntiCensor\AssetRegion.asm"><Filter>源文件</Filter></MASM>
   </ItemGroup>

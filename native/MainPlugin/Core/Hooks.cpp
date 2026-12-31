@@ -7,6 +7,7 @@ Licensed under the AGPL-3.0 License.
 #endif
 
 #include "Hooks.h"
+#include "HookSetupGuard.h"
 #include "PageShortcuts.h"
 #include "../Scanner/Scanner.h"
 #include "../Config/Config.h"
@@ -533,6 +534,14 @@ bool Hooks::Init()
     if (!Offsets::InitOffsets())
     {
         std::cout << "[ERR] Unsupported executable. Expected YuanShen or GenshinImpact 7.3.\n";
+        return false;
+    }
+
+    const HookSetupGuard setupGuard;
+    if (!setupGuard)
+    {
+        std::cout << "[ERR] Shared hook setup lock unavailable (wait="
+            << setupGuard.WaitResult() << ", err=" << setupGuard.LastError() << ").\n";
         return false;
     }
 
